@@ -11,4 +11,10 @@ return [
 
     // Shortest name fragment that can be searched (shorter prefixes are not indexed).
     'search_min_chars' => 3,
+
+    // Per user (or IP) limit on state-changing API calls.
+    'writes_per_minute' => (int) env('WRITES_PER_MINUTE', 60),
+    // Request bodies above this are refused with 413 before the app reads them (nginx enforces the same).
+    'max_body_bytes' => (int) env('MAX_BODY_BYTES', 12 * 1024 * 1024),
+    'max_json_body_bytes' => (int) env('MAX_JSON_BODY_BYTES', 512 * 1024),
 ];

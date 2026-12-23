@@ -72,6 +72,49 @@ class AIGatewayService
         );
     }
 
+    /** Remove every indexed chunk of one patient (daily demo reset). */
+    public function deletePatientVectors(int $patientId): array
+    {
+        return $this->send(
+            fn (PendingRequest $http) => $http->timeout((int) config('ai.timeouts.default'))->delete("patients/{$patientId}/vectors"),
+            'patients/vectors',
+        );
+    }
+
+    /**
+     * Is the engine up? Calls its content-free /health (never the model). A short timeout: a sleeping
+     * engine is reported as "waking" and the request itself starts waking it.
+     *
+     * @return array{state: string, detail?: array}
+     */
+    public function health(?int $timeout = null): array
+    {
+        $url = (string) config('services.fastapi.url');
+        if ($url === '' || (string) config('services.fastapi.secret') === '') {
+            return ['state' => 'not_configured'];
+        }
+
+        try {
+            $response = Http::timeout($timeout ?? (int) config('ai.timeouts.health'))
+                ->acceptJson()->get(rtrim($url, '/') . '/health');
+        } catch (ConnectionException) {
+            return ['state' => 'waking'];
+        }
+
+        if ($response->status() === 502 || $response->status() === 503 && ! is_array($response->json('problems'))) {
+            return ['state' => 'waking'];
+        }
+        if (! $response->ok()) {
+            return ['state' => 'error', 'detail' => ['status' => $response->status()]];
+        }
+
+        $body = (array) $response->json();
+        // Only the configuration summary is relayed: it holds names, never values or data.
+        return ['state' => ($body['status'] ?? '') === 'ok' ? 'ok' : 'degraded', 'detail' => array_intersect_key($body, array_flip([
+            'status', 'llm_provider', 'llm', 'vector_store', 'internal_auth', 'problems',
+        ]))];
+    }
+
     /** Remove a report's chunks from the search index. */
     public function deleteReport(int $reportId): array
     {
@@ -100,11 +143,23 @@ class AIGatewayService
             throw new AiServiceException('The AI service is not configured.', 'ai_not_configured', 503, $requestId);
         }
 
+        $wakeRetries = max(0, (int) config('ai.wake_retries'));
+
         return Http::baseUrl(rtrim($url, '/') . '/internal/v1')
             ->acceptJson()
+            ->connectTimeout(15)
             ->withHeaders(['X-Internal-Secret' => $secret, 'X-Request-ID' => $requestId])
-            // Retry only when the engine could not be reached at all; never replay a request it may have processed.
-            ->retry(2, 250, fn ($e) => $e instanceof ConnectionException, throw: false);
+            // Retry when the engine could not be reached, or when the platform in front of it answered 502/503
+            // without the engine's error envelope (a sleeping free instance being woken). An engine error with
+            // its own code (e.g. llm_rate_limited, already retried inside the engine) is never replayed.
+            ->retry(1 + $wakeRetries, (int) config('ai.wake_retry_delay_ms'), function ($e) {
+                if ($e instanceof ConnectionException) {
+                    return true;
+                }
+                $response = $e->response ?? null;
+
+                return $response !== null && in_array($response->status(), [502, 503], true) && ! is_array($response->json('error'));
+            }, throw: false);
     }
 
     private function send(callable $call, string $path): array
@@ -117,7 +172,8 @@ class AIGatewayService
             $response = $call($this->client($requestId));
         } catch (ConnectionException $e) {
             Log::error('[ai] engine unreachable', ['path' => $path, 'request_id' => $requestId]);
-            throw new AiServiceException('The AI service is unreachable. Please try again shortly.', 'ai_unreachable', 503, $requestId);
+            $this->wakeInBackground();
+            throw new AiServiceException('The AI engine is waking up (free tier). Please try again in a minute.', 'ai_unreachable', 503, $requestId);
         }
 
         Log::info('[ai] call', [
@@ -141,13 +197,27 @@ class AIGatewayService
 
     private function toException(Response $response, string $requestId): AiServiceException
     {
-        $error = $response->json('error') ?? [];
+        $error = $response->json('error');
+        if (! is_array($error) && in_array($response->status(), [502, 503, 504], true)) {
+            // The platform, not the engine, answered: the instance is still starting.
+            $this->wakeInBackground();
+            return new AiServiceException('The AI engine is waking up (free tier). Please try again in a minute.', 'ai_unreachable', 503, $requestId);
+        }
+        $error = is_array($error) ? $error : [];
         $code = (string) ($error['code'] ?? 'internal_error');
         $message = (string) ($error['message'] ?? 'The AI service failed.');
 
+        if ($code === 'llm_rate_limited') {
+            return new AiServiceException('The AI is busy on the free tier. Please try again in a minute.', 'llm_rate_limited', 503, $requestId);
+        }
+        if (in_array($code, ['llm_not_configured', 'engine_not_configured'], true)) {
+            Log::critical('[ai] engine is missing configuration', ['code' => $code, 'request_id' => $requestId]);
+            return new AiServiceException('The AI service is not configured on this deployment.', 'ai_not_configured', 503, $requestId);
+        }
+
         // Engine-side client errors are mapped to 4xx for the browser; its own faults are 502/503.
         $status = match (true) {
-            in_array($code, ['file_rejected', 'file_too_large', 'unsupported_file_type', 'ocr_failed', 'validation_error'], true) => 422,
+            in_array($code, ['file_rejected', 'file_too_large', 'unsupported_file_type', 'ocr_failed', 'validation_error', 'request_too_large'], true) => 422,
             $code === 'unauthorized' => 503, // our misconfiguration, not the user's problem
             $response->status() >= 500 => in_array($code, ['retrieval_error', 'ocr_unavailable'], true) ? 503 : 502,
             default => 502,
@@ -160,5 +230,15 @@ class AIGatewayService
         }
 
         return new AiServiceException($message, $code, $status, $requestId);
+    }
+
+    /** Queue a short job that keeps pinging the engine's /health so it is awake when the user retries. */
+    private function wakeInBackground(): void
+    {
+        try {
+            \App\Jobs\WarmEngineJob::dispatchOnce();
+        } catch (\Throwable) {
+            // Waking is best effort; never turn an AI error into a different error.
+        }
     }
 }

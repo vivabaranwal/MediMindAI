@@ -521,7 +521,7 @@ class AiIntegrationTest extends TestCase
         $this->assertSame([], $report->ai_findings['warnings']);
 
         Http::assertSent(fn (Request $r) => $r->isMultipart()
-            && $r->hasFile('file', '%PDF-1.4 fake bytes', 'lab.pdf')
+            && $r->hasFile('file', '%PDF-1.4 fake bytes', "report-{$report->id}.pdf") // neutral name, never the upload's
             && $r->header('X-Internal-Secret') === [self::SECRET]);
     }
 
@@ -604,7 +604,7 @@ class AiIntegrationTest extends TestCase
 
         // Queue is `sync` in tests, so the job runs inside the request. No consent yet:
         $id = $this->postJson('/api/reports/upload', [
-            'file' => UploadedFile::fake()->createWithContent('lab.pdf', '%PDF-1.4 content'),
+            'file' => UploadedFile::fake()->createWithContent('lab.pdf', \Tests\Support\SampleFiles::textPdf()),
             'patient_id' => $this->patient->id, 'report_type' => 'blood_test',
         ])->assertStatus(201)->json('data.id');
         $this->assertSame('not_analyzed', Report::find($id)->status);

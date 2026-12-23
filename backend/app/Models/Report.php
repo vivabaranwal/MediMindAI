@@ -28,17 +28,32 @@ class Report extends Model
         'uploaded_at',
         'status',
         'analysis_error',
+        'extracted_text',
+        'ocr_confidence',
+        'low_confidence',
     ];
+
+    /** Storage key and per-page text are internal; the text has its own endpoint. */
+    protected $hidden = ['file_path', 'extracted_text'];
 
     protected $casts = [
         'file_name' => 'encrypted',
         'ai_summary' => 'encrypted',
         'ai_findings' => EncryptedJson::class,
         'ai_processed' => 'boolean',
+        'extracted_text' => 'encrypted',
+        'ocr_confidence' => 'float',
+        'low_confidence' => 'boolean',
         'ai_processed_at' => 'datetime',
         'uploaded_at' => 'datetime',
         'report_type' => ReportType::class,
     ];
+
+    /** Per-page extracted text: [{page, ocr, confidence, text}]. */
+    public function pageTexts(): array
+    {
+        return $this->extracted_text ? (json_decode($this->extracted_text, true) ?: []) : [];
+    }
 
     /**
      * Get the patient who owns this report.

@@ -86,10 +86,11 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
     // ── Reports (Receptionists, Doctors, and Clinic Admins)
     Route::middleware(['role:front_desk|doctor|clinic_admin|super_admin'])->group(function () {
-        Route::post('/reports/upload',            [ReportController::class, 'upload']);
+        Route::post('/reports/upload',            [ReportController::class, 'upload'])->middleware('throttle:uploads');
         Route::get('/reports',                    [ReportController::class, 'index']);
         Route::get('/reports/{id}',               [ReportController::class, 'show']);
         Route::get('/reports/{id}/download',      [ReportController::class, 'download']);
+        Route::get('/reports/{id}/text',          [ReportController::class, 'text']);
         Route::delete('/reports/{id}',            [ReportController::class, 'destroy']);
         Route::post('/reports/{id}/reanalyze',    [ReportController::class, 'reanalyze'])->middleware('throttle:10,1');
     });

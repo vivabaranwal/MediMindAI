@@ -118,7 +118,8 @@ class EncounterContextBuilder
         $facts = $this->patientFacts($p);
         $lines = [];
 
-        $lines[] = sprintf('Patient: %s, age %s, %s.', $p->name, $facts['age'] ?? 'not documented', $facts['gender'] ?? 'gender not documented');
+        // No name, phone or address: the engine (and the model provider behind it) gets only clinical facts.
+        $lines[] = sprintf('Patient: age %s, %s.', $facts['age'] ?? 'not documented', $facts['gender'] ?? 'gender not documented');
         if ($encounter->appointment?->triage_level) {
             $lines[] = 'Triage level: ' . $encounter->appointment->triage_level . '.';
         }

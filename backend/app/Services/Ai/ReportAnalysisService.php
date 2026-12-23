@@ -7,7 +7,7 @@ use App\Exceptions\AiServiceException;
 use App\Models\Report;
 use App\Services\AIGatewayService;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
+use App\Contracts\ReportFileStore;
 
 class ReportAnalysisService
 {
@@ -20,6 +20,7 @@ class ReportAnalysisService
     public function __construct(
         private AIGatewayService $ai,
         private ConsentService $consent,
+        private ReportFileStore $files,
     ) {
     }
 
@@ -39,7 +40,8 @@ class ReportAnalysisService
             return $this->markStopped($report, self::NOT_ANALYZED, 'ai_consent_required');
         }
 
-        if (! Storage::exists($report->file_path)) {
+        $contents = $this->files->get($report->file_path);
+        if ($contents === null) {
             return $this->markStopped($report, self::FAILED, 'file_missing');
         }
 
@@ -47,8 +49,9 @@ class ReportAnalysisService
 
         try {
             $result = $this->ai->ingestReport(
-                Storage::get($report->file_path),
-                $report->file_name,
+                $contents,
+                // A neutral name: the uploaded filename may contain the patient's name and the engine needs none.
+                'report-' . $report->id . '.' . $this->extension($report),
                 $report->id,
                 $report->patient_id,
                 $report->encounter_id,
@@ -67,7 +70,10 @@ class ReportAnalysisService
         if ($this->nameMismatch($report->patient->name, $result['patient_name_detected'] ?? null)) {
             $warnings[] = 'patient_name_mismatch';
         }
-        if (! empty($result['extraction']['low_confidence_pages'])) {
+        $confidence = $result['extraction']['average_confidence'] ?? null;
+        $lowConfidence = ! empty($result['extraction']['low_confidence_pages'])
+            || ($confidence !== null && $confidence < (float) config('reports.low_confidence'));
+        if ($lowConfidence) {
             $warnings[] = 'low_confidence_ocr';
         }
 
@@ -78,6 +84,9 @@ class ReportAnalysisService
             'ai_processed_at' => now(),
             'ai_summary' => $result['summary'],
             'llm_model_used' => $result['meta']['model'] ?? null,
+            'extracted_text' => json_encode($result['page_texts'] ?? []),
+            'ocr_confidence' => $confidence,
+            'low_confidence' => $lowConfidence,
             'ai_findings' => [
                 'document_type' => $result['document_type'],
                 'report_date' => $result['report_date'],
@@ -98,6 +107,16 @@ class ReportAnalysisService
     public function markExhausted(Report $report): void
     {
         $this->markStopped($report, self::FAILED, 'ai_unavailable');
+    }
+
+    private function extension(Report $report): string
+    {
+        return match ($report->mime_type) {
+            'image/png' => 'png',
+            'image/jpeg' => 'jpg',
+            'image/webp' => 'webp',
+            default => 'pdf',
+        };
     }
 
     private function markStopped(Report $report, string $status, string $reason): Report
