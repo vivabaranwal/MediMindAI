@@ -87,6 +87,10 @@ class EncounterContextBuilder
                 if ($abn) {
                     $line .= ' Abnormal: ' . implode('; ', array_slice($abn, 0, 8));
                 }
+                if ($r->low_confidence) {
+                    // OCR values are never presented as verified.
+                    $line .= ' [Scan is hard to read, check values against the original. Values were read by OCR.]';
+                }
                 return $line;
             })
             ->values()->all();
