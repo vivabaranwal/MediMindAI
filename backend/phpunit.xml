@@ -19,6 +19,8 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!-- Throwaway key used only by the test suite (encrypted casts need one). Never used anywhere else. -->
+        <env name="APP_KEY" value="base64:LvASwBSEe7WzYGdq1gN9DhlAIbL0RvVbCWH9O6CwuRw="/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
