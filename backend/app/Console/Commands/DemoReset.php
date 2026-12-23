@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Schema;
  * Wipe the public demo and reseed it. DEMO_MODE only: this deletes every patient record.
  *
  * Order: remove each patient's vectors in the engine (best effort; a sleeping engine must not block the
- * reset), wipe clinical tables, remove users that are not demo users or super admins, reseed.
+ * reset), wipe clinical tables, remove every user except super admins, reseed.
  */
 class DemoReset extends Command
 {
@@ -68,9 +68,8 @@ class DemoReset extends Command
                 DB::table('jobs')->where('payload', 'like', '%AnalyzeReportJob%')->delete();
             }
 
-            $keep = User::role('super_admin')->pluck('id')->merge(
-                User::whereIn('email', array_values((array) config('demo.users')))->pluck('id')
-            );
+            // Demo users are recreated too (fresh random passwords); only super admins survive a reset.
+            $keep = User::role('super_admin')->pluck('id');
             $others = User::whereNotIn('id', $keep)->pluck('id');
             DB::table('doctors')->whereIn('user_id', $others)->delete();
             DB::table('model_has_roles')->where('model_type', User::class)->whereIn('model_id', $others)->delete();
