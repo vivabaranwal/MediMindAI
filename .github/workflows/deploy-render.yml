@@ -1,0 +1,43 @@
+name: Deploy to Render (optional)
+
+# Render services created from a public repository URL do not redeploy on push. If you add a service's
+# Deploy Hook URL (Render > service > Settings > Deploy Hook) as a repository secret, this workflow triggers a
+# redeploy after CI-relevant pushes to main. Without the secrets it does nothing.
+#   RENDER_API_DEPLOY_HOOK     deploy hook of medimind-api
+#   RENDER_ENGINE_DEPLOY_HOOK  deploy hook of medimind-ai-engine
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "medimind-ai-engine/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Trigger the Render deploy hooks that are configured
+        env:
+          API_HOOK: ${{ secrets.RENDER_API_DEPLOY_HOOK }}
+          ENGINE_HOOK: ${{ secrets.RENDER_ENGINE_DEPLOY_HOOK }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          changed() { [ "$MANUAL" = "true" ] || git diff --name-only HEAD~1 HEAD | grep -q "^$1/"; }
+          if [ -n "$API_HOOK" ] && changed backend; then
+            curl -fsS -X POST "$API_HOOK" > /dev/null && echo "medimind-api redeploy triggered"
+          else
+            echo "medimind-api: no hook secret or no backend change; skipped"
+          fi
+          if [ -n "$ENGINE_HOOK" ] && changed medimind-ai-engine; then
+            curl -fsS -X POST "$ENGINE_HOOK" > /dev/null && echo "medimind-ai-engine redeploy triggered"
+          else
+            echo "medimind-ai-engine: no hook secret or no engine change; skipped"
+          fi
