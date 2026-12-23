@@ -1,5 +1,7 @@
 "use client";
 
+import { useParams } from "next/navigation";
+
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSeniorDoctorStore } from "@/store/seniorDoctorStore";
@@ -11,15 +13,11 @@ import { ClinicalReviewLayout } from "@/components/senior-doctor/ClinicalReviewL
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/LoadingState";
 
-interface ClinicalReviewPageProps {
-  params: {
-    id: string;
-  };
-}
-
 const IDLE = { status: "idle" as const };
 
-export default function ClinicalReviewPage({ params }: ClinicalReviewPageProps) {
+export default function ClinicalReviewPage() {
+  // Client component: read the route segment with the hook (Next 15 passes params as a Promise).
+  const params = useParams<{ id: string }>();
   const patientId = Number(params.id);
   const {
     patients,

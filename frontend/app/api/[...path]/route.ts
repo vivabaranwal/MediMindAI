@@ -6,9 +6,9 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-type Ctx = { params: { path: string[] } };
+type Ctx = { params: Promise<{ path: string[] }> };
 
-const handler = (req: NextRequest, { params }: Ctx) => forwardToBackend(req, `/api/${params.path.join("/")}`);
+const handler = async (req: NextRequest, { params }: Ctx) => forwardToBackend(req, `/api/${(await params).path.join("/")}`);
 
 export const GET = handler;
 export const POST = handler;

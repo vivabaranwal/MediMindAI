@@ -1,5 +1,7 @@
 "use client";
 
+import { useParams } from "next/navigation";
+
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useSeniorDoctorStore, useSoapNote } from "@/store/seniorDoctorStore";
@@ -13,15 +15,11 @@ import { Alert } from "@/components/ui/Alert";
 import { Spinner } from "@/components/ui/LoadingState";
 import { toApiError } from "@/lib/errors";
 
-interface SoapNotePageProps {
-  params: {
-    id: string;
-  };
-}
-
 const IDLE = { status: "idle" as const };
 
-export default function SoapNotePage({ params }: SoapNotePageProps) {
+export default function SoapNotePage() {
+  // Client component: read the route segment with the hook (Next 15 passes params as a Promise).
+  const params = useParams<{ id: string }>();
   const patientId = Number(params.id);
   const {
     patients,
