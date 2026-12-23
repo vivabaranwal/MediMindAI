@@ -1,4 +1,6 @@
 import axios from "axios";
+import { isServerWaking } from "@/lib/wake";
+import { useWakeStore } from "@/store/wakeStore";
 
 /**
  * All requests go to the same origin as the web app (`/api/...`); Next.js proxies them to the Laravel API
@@ -22,7 +24,7 @@ export async function ensureCsrfCookie(): Promise<void> {
 }
 
 // Requests that legitimately return 401 without meaning "your session expired".
-const AUTH_PROBES = ["/auth/login", "/auth/send-otp", "/user"];
+const AUTH_PROBES = ["/auth/login", "/auth/send-otp", "/auth/demo-login", "/user"];
 
 apiClient.interceptors.response.use(
   (response) => {
@@ -34,6 +36,10 @@ apiClient.interceptors.response.use(
   },
   (error) => {
     const url: string = error.config?.url ?? "";
+    // Free tier: the clinic server may be asleep. Show the waking banner and poll until it answers.
+    if (typeof window !== "undefined" && (!error.response || isServerWaking(error.response.status, error.response.data))) {
+      useWakeStore.getState().serverUnreachable();
+    }
     if (typeof window !== "undefined" && error.response?.status === 401 && !AUTH_PROBES.some((p) => url.startsWith(p))) {
       // The session ended (expired, revoked or logged out elsewhere): return to the start page.
       window.location.assign("/");

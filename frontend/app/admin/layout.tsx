@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { WhatToTry } from "@/components/demo/WhatToTry";
 import { usePathname, useRouter } from "next/navigation";
 import { useRequireRole } from "@/hooks/useRequireRole";
 import { useAuthStore } from "@/store/authStore";
@@ -121,6 +122,7 @@ export default function AdminLayout({
 
         {/* Main content viewport */}
         <main className="flex-grow p-8 max-w-7xl w-full mx-auto animate-fade-in-up">
+          <WhatToTry role="admin" />
           {children}
         </main>
       </div>

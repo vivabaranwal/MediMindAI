@@ -107,6 +107,19 @@ export interface LabValueDto {
   unit: string | null;
   reference_range: string | null;
   flag: "normal" | "low" | "high" | "critical" | "unknown";
+  /** Page of the report the value was read from. */
+  page?: number | null;
+  /** "report_text" = read straight from the text by the parser; "model" = returned by the AI. */
+  source?: "model" | "report_text";
+}
+
+export interface ReportTextDto {
+  report_id: number;
+  status: string;
+  average_confidence: number | null;
+  low_confidence: boolean;
+  warning: string | null;
+  pages: { page: number; ocr: boolean; confidence: number | null; text: string }[];
 }
 
 export interface ReportDto {
@@ -127,4 +140,6 @@ export interface ReportDto {
   } | null;
   uploaded_at: string | null;
   created_at: string;
+  ocr_confidence?: number | null;
+  low_confidence?: boolean;
 }

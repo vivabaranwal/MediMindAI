@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { isReportBusy } from "@/lib/reports";
 import { Patient, UploadedReport } from "@/types/senior-doctor";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -27,6 +28,18 @@ export const PatientContextPanel: React.FC<PatientContextPanelProps> = ({ patien
 
   // Keep the open viewer in sync after the store reloads this patient's reports.
   const liveReport = selectedReport ? patient.uploadedReports?.find((r) => r.reportId === selectedReport.reportId) ?? selectedReport : null;
+
+  // Analysis runs in the background: poll while any report is queued or being read (stops after 5 minutes).
+  const anyBusy = (patient.uploadedReports ?? []).some((r) => isReportBusy(r.status));
+  useEffect(() => {
+    if (!anyBusy) return;
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (Date.now() - started > 5 * 60_000) return clearInterval(timer);
+      loadEncounterForPatient(patient.id).catch(() => undefined);
+    }, 5_000);
+    return () => clearInterval(timer);
+  }, [anyBusy, patient.id, loadEncounterForPatient]);
 
   const handleReanalyze = async (reportId: number) => {
     setReportError("");

@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import apiClient, { ensureCsrfCookie } from "@/services/apiClient";
 import { toApiError } from "@/lib/errors";
+import type { DemoRole } from "@/lib/demo";
+import { demoLogin as demoLoginRequest } from "@/services/demo.service";
 
 export type DoctorLevel = "junior" | "senior";
 
@@ -30,6 +32,8 @@ interface AuthStore {
   sendOtp: (mobile: string) => Promise<void>;
   loginWithOtp: (mobile: string, otp: string) => Promise<User>;
   logout: () => Promise<void>;
+  /** DEMO_MODE only: sign in as the seeded demo user for a role, with no password involved. */
+  demoLogin: (role: DemoRole) => Promise<User>;
 }
 
 let initializing: Promise<void> | null = null;
@@ -104,6 +108,19 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       return data.user as User;
     } catch (err) {
       const msg = toApiError(err, "Invalid or expired code.").message;
+      set({ error: msg, loading: false });
+      throw new Error(msg);
+    }
+  },
+
+  demoLogin: async (role) => {
+    set({ loading: true, error: null });
+    try {
+      const user = await demoLoginRequest(role);
+      set({ user, ready: true, loading: false });
+      return user;
+    } catch (err) {
+      const msg = toApiError(err, "Demo sign-in failed.").message;
       set({ error: msg, loading: false });
       throw new Error(msg);
     }

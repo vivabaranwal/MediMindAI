@@ -15,6 +15,7 @@ import { AiService } from "@/services/ai.service";
 import { toLocalIsoDate } from "@/lib/dates";
 import { toApiError } from "@/lib/errors";
 import { ReportDto } from "@/types/ai";
+import { LOW_CONFIDENCE_TEXT, reportErrorText } from "@/lib/reports";
 
 interface PatientData {
   id: number;
@@ -55,16 +56,10 @@ const STATUS: Record<ReportDto["status"], { label: string; variant: "blue" | "gr
   not_analyzed: { label: "Not analysed", variant: "amber" },
 };
 
-const ERROR_TEXT: Record<string, string> = {
-  ai_consent_required: "Not analysed because the patient has not consented to AI-assisted processing.",
-  ocr_failed: "No readable text could be extracted from this file.",
-  ai_unavailable: "The AI service was unavailable. Use Re-analyse to try again.",
-  file_missing: "The stored file could not be found.",
-};
 
 const WARNING_TEXT: Record<string, string> = {
   patient_name_mismatch: "The name on this report does not match this patient. Check it was attached to the right record.",
-  low_confidence_ocr: "Some pages were hard to read. Verify values against the original.",
+  low_confidence_ocr: LOW_CONFIDENCE_TEXT,
 };
 
 const formatSize = (bytes: number | null) => (bytes === null ? "" : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
@@ -427,7 +422,7 @@ export default function PatientProfile() {
                     <input
                       type="file"
                       id="reportFile"
-                      accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff"
+                      accept=".pdf,.jpg,.jpeg,.png,.webp"
                       onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
                       className="hidden"
                     />
@@ -484,13 +479,13 @@ export default function PatientProfile() {
                         <p className="text-xs text-gray-500 bg-white p-3 rounded border border-gray-200 leading-relaxed">{report.ai_summary}</p>
                       )}
                       {report.analysis_error && (
-                        <p className="text-xs text-gray-500">{ERROR_TEXT[report.analysis_error] ?? "This report could not be analysed."}</p>
+                        <p className="text-xs text-gray-500">{reportErrorText(report.analysis_error)}</p>
                       )}
                     </div>
 
                     <div className="flex gap-2 shrink-0 self-end md:self-auto">
                       <Button onClick={() => reanalyse(report)} variant="secondary" size="sm" disabled={isBusy(report)} className="px-3 min-w-0">
-                        Re-analyse
+                        {report.status === "failed" || report.status === "not_analyzed" ? "Retry" : "Re-analyse"}
                       </Button>
                       <Button onClick={() => deleteReport(report)} variant="danger" size="sm" className="px-3 min-w-0">
                         Delete

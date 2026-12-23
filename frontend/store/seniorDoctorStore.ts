@@ -102,6 +102,8 @@ const mapReport = (r: ReportDto): UploadedReport => ({
   abnormalities: r.ai_findings?.abnormalities ?? [],
   observations: r.ai_findings?.observations ?? [],
   warnings: r.ai_findings?.warnings ?? [],
+  ocrConfidence: r.ocr_confidence ?? null,
+  lowConfidence: Boolean(r.low_confidence),
 });
 
 /** Vitals exactly as recorded; absent fields stay absent. */

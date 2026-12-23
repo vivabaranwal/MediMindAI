@@ -1,8 +1,50 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { DemoButtons } from "@/components/demo/DemoButtons";
+import { DEMO_MODE, DEMO_STEPS } from "@/lib/demo";
+
+function DemoLanding() {
+  return (
+    <main className="min-h-screen bg-gray-50 text-gray-600 p-8 md:p-12">
+      <div className="max-w-6xl mx-auto space-y-12">
+        <header className="border-b border-gray-300 pb-6">
+          <span className="text-sm font-bold tracking-widest text-gray-500 uppercase block mb-1">Live demo</span>
+          <h1 className="text-3xl font-bold text-gray-600 tracking-tight">MediMind: an ENT clinic workflow with AI drafts</h1>
+          <p className="text-gray-500 text-lg mt-3 max-w-3xl leading-relaxed">
+            A patient moves from reception to a junior doctor&apos;s intake to a senior doctor&apos;s review, SOAP note and
+            prescription. The AI suggests questions, summarises, reads reports and drafts notes, but every AI output is a
+            labelled draft for a doctor to review, and it only runs for patients who consented.
+          </p>
+        </header>
+
+        <section aria-labelledby="how">
+          <h2 id="how" className="text-sm font-bold uppercase tracking-widest text-gray-500 mb-4">The workflow in 4 steps</h2>
+          <ol className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            {DEMO_STEPS.map((step, i) => (
+              <li key={step.title} className="bg-white border border-gray-300 rounded-[4px] p-5">
+                <span className="text-xs font-bold text-clinical-blue">STEP {i + 1}</span>
+                <h3 className="font-bold text-gray-600 mt-1">{step.title}</h3>
+                <p className="text-sm text-gray-500 mt-2 leading-relaxed">{step.text}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section aria-labelledby="try">
+          <h2 id="try" className="text-sm font-bold uppercase tracking-widest text-gray-500 mb-4">Try it, one role at a time</h2>
+          <DemoButtons />
+          <p className="text-xs text-gray-400 mt-4">
+            The first click after a quiet spell can take up to a minute: the free servers are waking up.
+          </p>
+        </section>
+      </div>
+    </main>
+  );
+}
 
 export default function Home() {
+  if (DEMO_MODE) return <DemoLanding />;
   return (
     <main className="min-h-screen bg-gray-50 text-gray-650 flex flex-col justify-between p-8 md:p-12">
       {/* Structural Page Header */}

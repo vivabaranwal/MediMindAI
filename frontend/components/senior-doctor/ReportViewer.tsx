@@ -1,5 +1,8 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { UploadedReport } from "@/types/senior-doctor";
+import type { ReportTextDto } from "@/types/ai";
+import { AiService } from "@/services/ai.service";
+import { LOW_CONFIDENCE_TEXT, isReportBusy, reportErrorText } from "@/lib/reports";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
@@ -13,7 +16,7 @@ interface ReportViewerProps {
 
 const WARNING_TEXT: Record<string, string> = {
   patient_name_mismatch: "The name printed on this report does not match the patient. Check it was attached to the right record.",
-  low_confidence_ocr: "Some pages were hard to read. Verify values against the original document.",
+  low_confidence_ocr: LOW_CONFIDENCE_TEXT,
 };
 
 const FLAG_STYLE: Record<string, string> = {
@@ -24,19 +27,36 @@ const FLAG_STYLE: Record<string, string> = {
   unknown: "text-gray-500",
 };
 
-const ERROR_TEXT: Record<string, string> = {
-  ai_consent_required: "Not analysed: the patient has not consented to AI-assisted processing.",
-  ocr_failed: "No readable text could be extracted from this document.",
-  file_rejected: "The file could not be processed.",
-  unsupported_file_type: "Unsupported file type.",
-  ai_unavailable: "Analysis failed because the AI service was unavailable. You can retry.",
-  file_missing: "The stored file could not be found.",
-};
-
 export const ReportViewer: React.FC<ReportViewerProps> = ({ report, isOpen, onClose, onReanalyze }) => {
+  const [text, setText] = useState<ReportTextDto | null>(null);
+  const [textOpen, setTextOpen] = useState(false);
+  const [textError, setTextError] = useState("");
+  const reportId = report?.reportId;
+
+  useEffect(() => {
+    setText(null);
+    setTextOpen(false);
+    setTextError("");
+  }, [reportId]);
+
   if (!report) return null;
   const analysed = report.status === "analyzed";
-  const pending = report.status === "pending_analysis" || report.status === "analyzing";
+  const pending = isReportBusy(report.status);
+
+  const toggleText = async () => {
+    if (textOpen) {
+      setTextOpen(false);
+      return;
+    }
+    setTextOpen(true);
+    if (!text) {
+      try {
+        setText(await AiService.reportText(report.reportId));
+      } catch (err) {
+        setTextError(err instanceof Error ? err.message : "Could not load the extracted text.");
+      }
+    }
+  };
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} titleText={`REPORT: ${report.name}`}>
@@ -49,13 +69,13 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, isOpen, onCl
 
         {pending && (
           <Alert type="info" titleText="Analysis in progress">
-            The AI is reading this report. Reopen it in a moment.
+            The report is being read (OCR where needed) and summarised. This updates by itself.
           </Alert>
         )}
 
         {(report.status === "failed" || report.status === "not_analyzed") && (
           <Alert type="warning" titleText="Not analysed">
-            {(report.analysisError && ERROR_TEXT[report.analysisError]) || "This report has not been analysed."}
+            {reportErrorText(report.analysisError)}
           </Alert>
         )}
 
@@ -91,6 +111,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, isOpen, onCl
                       <th className="text-left p-2">Result</th>
                       <th className="text-left p-2">Reference</th>
                       <th className="text-left p-2">Flag</th>
+                      <th className="text-left p-2">Page</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -100,6 +121,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, isOpen, onCl
                         <td className="p-2">{v.value}{v.unit ? ` ${v.unit}` : ""}</td>
                         <td className="p-2 text-gray-500">{v.reference_range ?? "—"}</td>
                         <td className={`p-2 font-bold uppercase ${FLAG_STYLE[v.flag]}`}>{v.flag}</td>
+                        <td className="p-2 text-gray-500">{v.page ?? "—"}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -119,16 +141,60 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, isOpen, onCl
             )}
 
             <p className="text-[10px] text-gray-400 font-normal leading-relaxed">
-              Extracted automatically (OCR and AI). Verify against the original document before relying on any value.
+              AI draft for clinician review. Values were extracted automatically (OCR and AI) and are not verified: check
+              them against the original document (page numbers above) before relying on any of them.
             </p>
           </>
+        )}
+
+        {analysed && (
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-[10px] text-gray-400 block font-bold uppercase tracking-wider">
+                EXTRACTED TEXT
+                {report.ocrConfidence != null && ` · OCR confidence ${Math.round(report.ocrConfidence)}%`}
+              </span>
+              <div className="flex gap-2">
+                <a
+                  href={`/api/reports/${report.reportId}/download`}
+                  className="text-[11px] font-semibold text-clinical-blue hover:underline"
+                >
+                  Open original
+                </a>
+                <button type="button" onClick={toggleText} className="text-[11px] font-semibold text-clinical-blue hover:underline">
+                  {textOpen ? "Hide extracted text" : "View extracted text"}
+                </button>
+              </div>
+            </div>
+            {textOpen && (
+              <div className="mt-2 space-y-2">
+                {textError && <p className="text-clinical-red">{textError}</p>}
+                {!text && !textError && <p className="text-gray-400">Loading…</p>}
+                {text?.warning && (
+                  <Alert type="warning" titleText="Hard to read">
+                    {text.warning}
+                  </Alert>
+                )}
+                {text?.pages.map((p) => (
+                  <div key={p.page} className="border border-gray-200 rounded">
+                    <div className="bg-gray-50 px-2 py-1 text-[10px] font-bold uppercase text-gray-400 flex justify-between">
+                      <span>Page {p.page}</span>
+                      <span>{p.ocr ? `OCR · confidence ${p.confidence != null ? Math.round(p.confidence) + "%" : "n/a"}` : "Text layer"}</span>
+                    </div>
+                    {/* Rendered as plain text: never HTML. */}
+                    <pre className="whitespace-pre-wrap font-mono text-[11px] text-gray-600 p-2 max-h-64 overflow-auto">{p.text}</pre>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         )}
       </div>
 
       <div className="flex justify-between pt-4 mt-6 border-t border-gray-200">
         {onReanalyze ? (
           <Button variant="secondary" onClick={() => onReanalyze(report.reportId)} disabled={pending}>
-            RE-ANALYSE
+            {report.status === "failed" || report.status === "not_analyzed" ? "RETRY" : "RE-ANALYSE"}
           </Button>
         ) : (
           <span />
