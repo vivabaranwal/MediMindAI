@@ -39,7 +39,9 @@ def test_every_internal_route_requires_the_secret(client, headers):
 
 
 def test_probes_are_open_and_content_free(client):
-    assert client.get("/health").json() == {"status": "ok"}
+    health = client.get("/health").json()
+    assert health["status"] == "ok" and health["problems"] == []
+    assert set(health) == {"status", "llm_provider", "llm", "vector_store", "internal_auth", "problems"}
     ready = client.get("/ready").json()
     assert set(ready) == {"status", "index", "ocr"}
 
@@ -187,7 +189,10 @@ def test_ingest_extracts_corrects_flags_and_indexes(client, llm, services):
     r = ingest(client)
     assert r.status_code == 200, r.text
     d = r.json()
-    assert d["extraction"] == {"pages": 1, "ocr_pages": 0, "characters": d["extraction"]["characters"], "low_confidence_pages": []}
+    ex = d["extraction"]
+    assert (ex["pages"], ex["ocr_pages"], ex["low_confidence_pages"], ex["low_confidence"]) == (1, 0, [], False)
+    assert ex["average_confidence"] is None  # text layer, no OCR
+    assert d["page_texts"][0]["page"] == 1 and "Hemoglobin 9.1" in d["page_texts"][0]["text"]
     hb = next(v for v in d["values"] if v["name"] == "Hemoglobin")
     assert hb["flag"] == "low"  # arithmetic overrode the model's "normal"
     assert any("Hemoglobin" in a and "low" in a for a in d["abnormalities"])  # surfaced though the model omitted it

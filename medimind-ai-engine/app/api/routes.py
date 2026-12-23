@@ -17,7 +17,13 @@ from app.schemas.clinical import (
     SuggestionsRequest,
     SuggestionsResponse,
 )
-from app.schemas.documents import ChatRequest, ChatResponse, ReportDeleteResponse, ReportIngestResponse
+from app.schemas.documents import (
+    ChatRequest,
+    ChatResponse,
+    PatientDeleteResponse,
+    ReportDeleteResponse,
+    ReportIngestResponse,
+)
 
 
 def get_services(request: Request) -> Services:
@@ -60,9 +66,9 @@ async def prescription_check(body: PrescriptionCheckRequest, svc: Services = Dep
 @router.post("/reports/ingest", response_model=ReportIngestResponse)
 async def ingest_report(
     file: UploadFile = File(...),
-    report_id: int = Form(...),
-    patient_id: int = Form(...),
-    encounter_id: int | None = Form(default=None),
+    report_id: int = Form(..., ge=1),
+    patient_id: int = Form(..., ge=1),
+    encounter_id: int | None = Form(default=None, ge=1),
     svc: Services = Depends(get_services),
 ):
     limit = svc.settings.MAX_UPLOAD_BYTES
@@ -82,18 +88,35 @@ async def delete_report(report_id: int, svc: Services = Depends(get_services)):
     return ReportDeleteResponse(report_id=report_id, deleted=True)
 
 
+@router.delete("/patients/{patient_id}/vectors", response_model=PatientDeleteResponse)
+async def delete_patient_vectors(patient_id: int, svc: Services = Depends(get_services)):
+    """Remove every indexed chunk of one patient (daily demo reset, patient erasure)."""
+    await svc.store.delete_patient(patient_id)
+    return PatientDeleteResponse(patient_id=patient_id, deleted=True)
+
+
 @router.post("/chat", response_model=ChatResponse)
 async def chat(body: ChatRequest, svc: Services = Depends(get_services)):
     return await svc.chat.run(body)
 
 
-# Unauthenticated, content-free probes for the orchestrator (Docker/Kubernetes).
+# Unauthenticated probes. They carry configuration status (names only, never values, never data).
 probes = APIRouter()
 
 
 @probes.get("/health")
-async def health():
-    return {"status": "ok"}
+async def health(request: Request):
+    """Liveness plus a plain-language configuration report. Never calls the model."""
+    settings = request.app.state.services.settings
+    problems = settings.problems()
+    return {
+        "status": "ok" if not problems else "degraded",
+        "llm_provider": settings.LLM_PROVIDER,
+        "llm": "configured" if settings.provider_key else "not configured",
+        "vector_store": "configured" if settings.vector_store_configured else "vector store not configured",
+        "internal_auth": "configured" if settings.INTERNAL_API_SECRET else "not configured",
+        "problems": problems,
+    }
 
 
 @probes.get("/ready")

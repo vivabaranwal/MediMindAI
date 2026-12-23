@@ -70,3 +70,29 @@ class RetrievalError(AppError):
     status_code = 503
     code = "retrieval_error"
     public_message = "The retrieval index is unavailable."
+
+
+class LLMRateLimited(AppError):
+    """The provider kept answering 429 after our retries (free-tier quota)."""
+
+    status_code = 503
+    code = "llm_rate_limited"
+    public_message = "The AI is busy on the free tier. Please try again in a minute."
+
+
+class LLMNotConfigured(AppError):
+    status_code = 503
+    code = "llm_not_configured"
+    public_message = "The language model is not configured on this deployment."
+
+
+class EngineNotConfigured(AppError):
+    status_code = 503
+    code = "engine_not_configured"
+    public_message = "The AI engine is not configured (missing shared secret)."
+
+
+class RequestTooLarge(AppError):
+    status_code = 413
+    code = "request_too_large"
+    public_message = "The request body is too large."

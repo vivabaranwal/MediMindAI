@@ -28,11 +28,35 @@ class ReportFindingsLLMOutput(Strict):
     observations: list[str]
 
 
+class ReportValue(LabValue):
+    """A lab value as returned to Laravel: where it was found and who read it."""
+
+    page: int | None = None
+    source: Literal["model", "report_text"] = "model"
+
+
+class PageInfo(Strict):
+    page: int
+    ocr: bool
+    confidence: float | None  # OCR mean word confidence 0-100; None for a text layer
+    characters: int
+
+
+class PageExtract(Strict):
+    page: int
+    ocr: bool
+    confidence: float | None
+    text: str
+
+
 class ExtractionInfo(Strict):
     pages: int
     ocr_pages: int
     characters: int
     low_confidence_pages: list[int]
+    average_confidence: float | None = None
+    low_confidence: bool = False
+    pages_detail: list[PageInfo] = Field(default_factory=list)
 
 
 class ReportIngestResponse(Stamped):
@@ -42,15 +66,21 @@ class ReportIngestResponse(Stamped):
     summary: str
     patient_name_detected: str | None
     report_date: str | None
-    values: list[LabValue]
+    values: list[ReportValue]
     abnormalities: list[str]
     observations: list[str]
     chunks_indexed: int
+    page_texts: list[PageExtract] = Field(default_factory=list)
     meta: Meta
 
 
 class ReportDeleteResponse(Strict):
     report_id: int
+    deleted: bool
+
+
+class PatientDeleteResponse(Strict):
+    patient_id: int
     deleted: bool
 
 
