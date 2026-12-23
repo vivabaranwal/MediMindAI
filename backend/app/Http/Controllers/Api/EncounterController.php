@@ -57,6 +57,7 @@ class EncounterController extends Controller
             ], 404);
         }
 
+        \Illuminate\Support\Facades\Gate::authorize('view', $encounter);
         $encounter->load(['patient', 'doctor.user', 'soapNote', 'symptom', 'appointment']);
 
         return response()->json([

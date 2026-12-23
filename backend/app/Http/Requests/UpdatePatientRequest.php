@@ -28,7 +28,7 @@ class UpdatePatientRequest extends FormRequest
             'gender' => ['nullable', 'string', 'in:Male,Female,Other'],
             'mobile' => ['sometimes', 'required', 'string', 'regex:/^\+?[1-9]\d{1,14}$/'],
             'email' => ['nullable', 'email', 'max:255'],
-            'address' => ['nullable', 'string'],
+            'address' => ['nullable', 'string', 'max:500'],
             'blood_group' => ['nullable', 'string', 'max:5'],
             'abha_id' => ['nullable', 'string', 'max:50'],
             'emergency_contact_name' => ['nullable', 'string', 'max:255'],

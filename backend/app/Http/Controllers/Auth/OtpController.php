@@ -25,6 +25,10 @@ class OtpController extends Controller
      */
     public function send(Request $request): JsonResponse
     {
+        if (! \App\Support\Otp::available()) {
+            return response()->json(['success' => false, 'code' => 'otp_unavailable', 'message' => \App\Support\Otp::DISABLED_MESSAGE], 403);
+        }
+
         $request->validate([
             'mobile' => ['required', 'string', 'max:20'],
         ]);

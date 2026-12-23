@@ -20,7 +20,7 @@ class StoreOutcomeRequest extends FormRequest
             'treatment_worked' => ['required', 'string', 'in:improved,no_change,worsened'],
             'symptom_scores' => ['nullable', 'array'],
             'side_effects' => ['nullable', 'array'],
-            'patient_notes' => ['nullable', 'string'],
+            'patient_notes' => ['nullable', 'string', 'max:5000'],
         ];
     }
 }

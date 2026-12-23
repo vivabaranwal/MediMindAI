@@ -36,8 +36,8 @@ class LoginController extends Controller
     protected function loginWithPassword(Request $request): JsonResponse
     {
         $credentials = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string'],
+            'email' => ['required', 'email', 'max:255'],
+            'password' => ['required', 'string', 'max:255'],
         ]);
 
         $user = User::where('email', $credentials['email'])->first();
@@ -56,6 +56,10 @@ class LoginController extends Controller
 
     protected function loginWithOtp(Request $request): JsonResponse
     {
+        if (! \App\Support\Otp::available()) {
+            return response()->json(['success' => false, 'code' => 'otp_unavailable', 'message' => \App\Support\Otp::DISABLED_MESSAGE], 403);
+        }
+
         $request->validate([
             'mobile' => ['required', 'string', 'max:20'],
             'otp' => ['required', 'string', 'size:6'],
@@ -87,6 +91,16 @@ class LoginController extends Controller
         return $this->signIn($request, $user);
     }
 
+    /** GET /api/auth/options: which sign-in methods this deployment offers. */
+    public function options(): JsonResponse
+    {
+        return response()->json([
+            'otp' => \App\Support\Otp::available(),
+            'password' => true,
+            'demo' => (bool) config('demo.enabled'),
+        ]);
+    }
+
     /** GET /api/user */
     public function me(Request $request): JsonResponse
     {
@@ -112,7 +126,7 @@ class LoginController extends Controller
         return response()->json(['success' => true, 'message' => 'Logged out successfully.']);
     }
 
-    private function signIn(Request $request, User $user): JsonResponse
+    protected function signIn(Request $request, User $user): JsonResponse
     {
         if ($request->hasSession() && EnsureFrontendRequestsAreStateful::fromFrontend($request)) {
             Auth::guard('web')->login($user);

@@ -22,8 +22,11 @@ use App\Http\Controllers\Api\AnalyticsController;
 
 // ─── PUBLIC ROUTES ───────────────────────────────────────────
 Route::prefix('auth')->group(function () {
-    Route::post('/send-otp', [OtpController::class, 'send'])->middleware('throttle:5,1');
-    Route::post('/login',    [LoginController::class, 'login'])->middleware('throttle:10,1');
+    Route::get('/options',     [LoginController::class, 'options']);
+    Route::post('/send-otp',   [OtpController::class, 'send'])->middleware('throttle:5,1');
+    Route::post('/login',      [LoginController::class, 'login'])->middleware('throttle:10,1');
+    // Only with DEMO_MODE=true; 404 otherwise.
+    Route::post('/demo-login', \App\Http\Controllers\Auth\DemoLoginController::class)->middleware('throttle:demo-login');
 });
 
 // ─── AUTHENTICATED ROUTES ────────────────────────────────────
