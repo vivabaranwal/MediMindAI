@@ -10,4 +10,4 @@ openai==2.43.0
 qdrant-client==1.18.0
 pymupdf==1.28.2
 pytesseract==0.3.13
-pillow==12.3.0
+pillow==13.0.0
