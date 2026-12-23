@@ -1,0 +1,55 @@
+# Rendered by the entrypoint (__PORT__ replaced with $PORT). Runs as www-data: every writable path is in /tmp.
+worker_processes 1;
+pid /tmp/nginx.pid;
+error_log /dev/stderr warn;
+
+events { worker_connections 256; }
+
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    access_log /dev/stdout;
+    server_tokens off;
+    sendfile on;
+    keepalive_timeout 75s;
+
+    client_body_temp_path /tmp/nginx-body;
+    proxy_temp_path /tmp/nginx-proxy;
+    fastcgi_temp_path /tmp/nginx-fastcgi;
+    uwsgi_temp_path /tmp/nginx-uwsgi;
+    scgi_temp_path /tmp/nginx-scgi;
+
+    # Server-level body cap (a 10 MB report plus multipart overhead). Laravel checks again.
+    client_max_body_size 12m;
+    client_body_buffer_size 128k;
+
+    server {
+        listen __PORT__ default_server;
+        root /var/www/html/public;
+        index index.php;
+
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
+        add_header Referrer-Policy no-referrer always;
+
+        location = /favicon.ico { access_log off; log_not_found off; }
+        location ~ /\. { deny all; }
+
+        location / {
+            try_files $uri /index.php?$query_string;
+        }
+
+        location = /index.php {
+            include /etc/nginx/fastcgi_params;
+            fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+            fastcgi_param HTTP_PROXY "";
+            fastcgi_pass 127.0.0.1:9000;
+            fastcgi_read_timeout 150s;
+            fastcgi_buffers 16 16k;
+            fastcgi_buffer_size 32k;
+        }
+
+        # No other PHP file is ever executed.
+        location ~ \.php$ { return 404; }
+    }
+}
