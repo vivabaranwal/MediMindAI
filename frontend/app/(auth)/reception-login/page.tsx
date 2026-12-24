@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { fetchAuthOptions } from "@/services/demo.service";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -25,6 +26,13 @@ const otpSchema = zod.object({
 
 export default function ReceptionLogin() {
   const [loginMode, setLoginMode] = useState<"password" | "otp">("password");
+  // OTP needs a real SMS provider; the server says whether this deployment has one. Hidden until it says yes.
+  const [otpAvailable, setOtpAvailable] = useState(false);
+  useEffect(() => {
+    fetchAuthOptions()
+      .then((o) => setOtpAvailable(o.otp))
+      .catch(() => setOtpAvailable(false));
+  }, []);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [otpSent, setOtpSent] = useState(false);
@@ -132,7 +140,8 @@ export default function ReceptionLogin() {
 
         {/* Clinical Interface Card */}
         <Card className="p-8 border border-gray-300">
-          {/* Mode Toggler - Medical Gray Block */}
+          {/* Mode Toggler - Medical Gray Block (only when the server offers OTP) */}
+          {otpAvailable && (
           <div className="flex bg-gray-100 p-1 rounded">
             <button
               onClick={() => {
@@ -161,6 +170,7 @@ export default function ReceptionLogin() {
               Secure OTP
             </button>
           </div>
+          )}
 
           {/* Form Message Banners */}
           {errorMsg && (
@@ -170,7 +180,7 @@ export default function ReceptionLogin() {
           )}
 
           {/* Forms */}
-          {loginMode === "password" ? (
+          {loginMode === "password" || !otpAvailable ? (
             <form onSubmit={handlePasswordSubmit(onSubmitPassword)} className="space-y-6 mt-6">
               <Input
                 label="Email Address"
@@ -186,6 +196,7 @@ export default function ReceptionLogin() {
                   <span className="text-xs font-semibold text-gray-600 uppercase tracking-wider">
                     Password
                   </span>
+                  {otpAvailable && (
                   <button
                     type="button"
                     onClick={() => {
@@ -196,6 +207,7 @@ export default function ReceptionLogin() {
                   >
                     Use OTP instead?
                   </button>
+                  )}
                 </div>
                 <Input
                   type="password"

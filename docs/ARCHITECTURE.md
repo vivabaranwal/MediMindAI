@@ -41,17 +41,18 @@ LangGraph is used for the two multi-stage flows (report ingest and chat), where 
 
 ### Scenario 2: a document is uploaded
 ```
-upload (Laravel validates type/size, stores file, status=pending_analysis)
+upload (Laravel checks the bytes: magic number + finfo, size, PDF encryption/pages, image pixels; stores under a random key on disk or in report_blobs; status=pending_analysis)
   → AnalyzeReportJob (queue)
       → consent? no: status=not_analyzed (nothing sent anywhere)
       → engine /reports/ingest (multipart)
           extract: sniff real type from bytes; reject encrypted/corrupt/oversized/too many pages
-                   PDF: text layer; pages without one are rendered and OCR'd (Tesseract eng+hin)
-                   image: OCR
+                   PDF: text layer; pages without one are rendered at 300 dpi and OCR'd (Tesseract eng+hin)
+                   image (PNG/JPEG/WEBP/TIFF): EXIF + OSD rotation, grayscale, OCR with per-page confidence
           structure: LLM → document type, summary, patient name, values + reference ranges, abnormalities
-          validate: re-derive each low/high flag from the printed range; surface anything abnormal the model missed
+          validate: drop reference ranges not printed on the report; re-derive each low/high flag from the printed range;
+                    add rows the parser reads from the text; cite the page; surface anything abnormal the model missed
           index: chunk by page (never across pages), embed, upsert to Qdrant with patient/report ids
-      → Laravel stores findings, model name, warnings (patient_name_mismatch, low_confidence_ocr)
+      → Laravel stores findings, model name, per-page text + OCR confidence, warnings (patient_name_mismatch, low_confidence_ocr)
   transient AI failure → retried (30s, 120s); permanent (unreadable file) → status=failed + reason
 ```
 
@@ -73,8 +74,8 @@ No external tools are wired into the AI. The one external dependency is the LLM 
 | Aspect | Choice | Why |
 |---|---|---|
 | Chunking | By page, on paragraph boundaries, ~1500 chars, 150 overlap | Chunks can be cited by page; tables stay together |
-| Embedding | `text-embedding-3-small` (1536-d) | Cheap, adequate; **no fallback vectors** (a failed embed fails the operation) |
-| Store | Qdrant (server mode, persistent volume) | Payload filtering by `patient_id` |
+| Embedding | `gemini-embedding-001` cut to 768-d and re-normalised (default), or `text-embedding-3-small` 1536-d with `LLM_PROVIDER=openai` | Free tier, adequate; **no fallback vectors** (a failed embed fails the operation) |
+| Store | Qdrant (Qdrant Cloud free cluster in production, a container locally) | Payload filtering by `patient_id` (indexed) |
 | Filter | Always `patient_id` | Retrieval cannot cross patients |
 | top-k | 6, no reranker | Reports per patient are few; add a reranker only if retrieval quality measurably needs it |
 | Citations | Source id + label + snippet | Doctors can verify against the record |
@@ -87,7 +88,8 @@ Public (Laravel, `/api`, Sanctum bearer token):
 
 | Area | Endpoints |
 |---|---|
-| Auth | `POST /auth/login` (password or OTP), `POST /auth/send-otp`, `POST /auth/logout`, `GET /user` |
+| Auth | `GET /auth/options`, `POST /auth/login` (password, or OTP when an SMS provider exists), `POST /auth/send-otp`, `POST /auth/demo-login` (DEMO_MODE only), `POST /auth/logout`, `GET /user` |
+| Health | `GET /up`, `GET /api/health` (database + engine reachability, no model call) |
 | Directory | `GET /doctors` |
 | Patients | `apiResource /patients`, `POST /patients/{id}/consents` |
 | Appointments | `GET /appointments/queue`, `apiResource /appointments`, `POST /appointments/{id}/assessment` |
@@ -97,13 +99,13 @@ Public (Laravel, `/api`, Sanctum bearer token):
 | SOAP | `GET/PUT /encounters/{id}/soap`, `POST …/soap/generate`, `POST …/sign` |
 | Suggestions / chat | `POST /encounters/{id}/suggestions`, `POST /encounters/{id}/chat` |
 | Prescriptions | `GET/POST /prescriptions`, `POST /prescriptions/check`, `POST /prescriptions/{id}/approve` |
-| Reports | `POST /reports/upload`, `GET /reports`, `GET /reports/{id}`, `…/download`, `POST …/reanalyze`, `DELETE /reports/{id}` |
+| Reports | `POST /reports/upload`, `GET /reports`, `GET /reports/{id}`, `…/download`, `…/text` (per-page text + OCR confidence), `POST …/reanalyze`, `DELETE /reports/{id}` |
 | Follow-ups / outcomes / analytics | unchanged |
 | Admin | `apiResource /admin/users`, `GET /admin/overview`, `GET /admin/audit-logs` |
 
 `GET` endpoints never generate: `GET …/brief` and `GET …/soap` return `404` with `code` (`brief_not_generated`, `soap_not_generated`) until the matching `POST` runs.
 
-Private (AI engine, `/internal/v1`, `X-Internal-Secret`): `briefs`, `soap`, `intake/questions`, `intake/summary`, `suggestions`, `prescriptions/check`, `reports/ingest`, `reports/{id}` (DELETE), `chat`. `GET /health` and `/ready` are open and content-free.
+Private (AI engine, `/internal/v1`, `X-Internal-Secret`): `briefs`, `soap`, `intake/questions`, `intake/summary`, `suggestions`, `prescriptions/check`, `reports/ingest`, `reports/{id}` (DELETE), `patients/{id}/vectors` (DELETE), `chat`. `GET /health` (names missing settings) and `/ready` are open and hold no data; `/docs` exists only with `ENGINE_DOCS=true`.
 
 ## 5. Errors
 
@@ -116,9 +118,11 @@ Both services return a stable `code` and a real HTTP status; neither returns 200
 | File | `file_rejected`/`file_too_large`/`unsupported_file_type` 400/413/415 | 422 (report stored as `failed`, reason kept) |
 | OCR | `ocr_failed` 422, `ocr_unavailable` 503 | 422 / 503 (retryable) |
 | LLM | `llm_error`, `llm_output_invalid` 502 | 502 (retryable) |
+| Free-tier quota | `llm_rate_limited` 503 (after 3 backed-off retries) | `llm_rate_limited` 503 ("The AI is busy on the free tier") |
+| Engine not configured | `llm_not_configured`, `engine_not_configured` 503 | `ai_not_configured` 503 |
 | Retrieval | `retrieval_error` 503 | 503 (retryable) |
 | Consent | n/a | `ai_consent_required` 403 |
-| Unreachable | n/a | `ai_unreachable` 503 |
+| Unreachable / waking | n/a (platform 502/503, or no connection) | `ai_unreachable` 503 after one wake-up retry; a `WarmEngineJob` keeps pinging `/health` |
 | Safety | n/a | `critical_allergy_alert` 422 (approval blocked) |
 
 Nothing is persisted when an AI call fails (no placeholder brief or SOAP). Transient report-analysis failures are retried by the queue; permanent ones are recorded on the report.

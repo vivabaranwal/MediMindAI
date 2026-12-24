@@ -27,8 +27,8 @@ class StoreAppointmentRequest extends FormRequest
             'appointment_time' => ['required', 'string', 'regex:/^[0-2]\d:[0-5]\d$/'],
             'type' => ['sometimes', 'string', 'in:regular,urgent,walk_in,follow_up'],
             'triage_level' => ['sometimes', 'string', 'in:red,amber,green'],
-            'chief_complaint' => ['required', 'string'],
-            'notes' => ['nullable', 'string'],
+            'chief_complaint' => ['required', 'string', 'max:2000'],
+            'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }
 }

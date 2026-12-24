@@ -1,5 +1,7 @@
 "use client";
 
+import { useParams } from "next/navigation";
+
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useSeniorDoctorStore } from "@/store/seniorDoctorStore";
@@ -18,13 +20,9 @@ import { useAuthStore } from "@/store/authStore";
 
 const IDLE = { status: "idle" as const };
 
-interface FollowUpPageProps {
-  params: {
-    id: string;
-  };
-}
-
-export default function FollowUpPage({ params }: FollowUpPageProps) {
+export default function FollowUpPage() {
+  // Client component: read the route segment with the hook (Next 15 passes params as a Promise).
+  const params = useParams<{ id: string }>();
   const {
     patients,
     assessments,

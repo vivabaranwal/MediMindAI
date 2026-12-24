@@ -21,7 +21,7 @@ def settings(**over):
 
 
 def test_valid_config_loads():
-    assert settings().LLM_MODEL
+    assert settings().llm_model == "gemini-2.5-flash"
 
 
 @pytest.mark.parametrize("secret", ["super-secret-token", "short", "changeme", "SECRET"])
@@ -30,12 +30,9 @@ def test_weak_or_short_internal_secret_is_refused(secret):
         settings(INTERNAL_API_SECRET=secret)
 
 
-def test_placeholder_or_missing_openai_key_is_refused(monkeypatch):
+def test_placeholder_openai_key_is_refused():
     with pytest.raises(ValidationError):
         settings(OPENAI_API_KEY="mock-key-for-testing-only-1234")
-    monkeypatch.delenv("OPENAI_API_KEY")
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None, INTERNAL_API_SECRET="x" * 32)
 
 
 @pytest.mark.parametrize("schema", [

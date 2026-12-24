@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useParams } from "next/navigation";
 import { useJuniorDoctorStore } from "@/store/juniorDoctorStore";
 import { PatientHeader } from "@/components/junior-doctor/PatientHeader";
 import { AssessmentWorkspace } from "@/components/junior-doctor/AssessmentWorkspace";
@@ -13,13 +13,9 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/LoadingState";
 
-interface QuestionsPageProps {
-  params: {
-    id: string;
-  };
-}
-
-export default function QuestionsPage({ params }: QuestionsPageProps) {
+export default function QuestionsPage() {
+  // Client component: read the route segment with the hook (Next 15 passes params as a Promise).
+  const params = useParams<{ id: string }>();
   const router = useRouter();
   const {
     patients,

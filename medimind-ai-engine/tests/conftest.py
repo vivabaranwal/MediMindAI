@@ -17,6 +17,8 @@ from PIL import Image
 SECRET = "test-secret-0123456789-abcdefghij"
 
 os.environ.setdefault("INTERNAL_API_SECRET", SECRET)
+os.environ.setdefault("LLM_PROVIDER", "gemini")
+os.environ.setdefault("GEMINI_API_KEY", "test-gemini-key-0123456789abcdef")
 os.environ.setdefault("OPENAI_API_KEY", "sk-test-0123456789abcdefghij")
 os.environ.setdefault("QDRANT_URL", ":memory:")
 os.environ.setdefault("EMBEDDING_DIM", "64")
@@ -71,13 +73,20 @@ class HashEmbedder:
 
 
 class FakeOcr:
+    """Stands in for Tesseract (not installed on CI or dev machines; real OCR runs in the Docker image)."""
+
     def __init__(self):
         self.text = "SCANNED REPORT Hemoglobin 9.1 g/dL reference 12.0-16.0 patient Asha Verma"
+        self.confidence: float | None = 91.0
         self.calls = 0
+        self.images: list[bytes] = []
 
-    def image_to_text(self, png_bytes: bytes) -> str:
+    def recognize(self, image_bytes: bytes):
+        from app.documents.ocr import OcrResult
+
         self.calls += 1
-        return self.text
+        self.images.append(image_bytes)
+        return OcrResult(text=self.text, confidence=self.confidence)
 
     def is_available(self) -> bool:
         return True

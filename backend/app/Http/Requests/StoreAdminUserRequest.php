@@ -19,7 +19,7 @@ class StoreAdminUserRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
-            'mobile' => ['required', 'string', new \App\Rules\UniqueMobile()],
+            'mobile' => ['required', 'string', 'max:20', new \App\Rules\UniqueMobile()],
             'password' => ['required', 'string', 'min:8'],
             'role' => ['required', 'string', 'in:super_admin,clinic_admin,doctor,front_desk,patient'],
             'status' => ['nullable', 'string', 'in:active,inactive'],

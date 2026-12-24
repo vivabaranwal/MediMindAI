@@ -15,14 +15,14 @@ class StorePrescriptionRequest extends FormRequest
     {
         return [
             'encounter_id' => ['required', 'integer', 'exists:encounters,id'],
-            'medicines' => ['required', 'array'],
-            'medicines.*.name' => ['required', 'string'],
-            'medicines.*.dosage' => ['required', 'string'],
-            'medicines.*.frequency' => ['required', 'string'],
-            'medicines.*.duration' => ['required', 'string'],
+            'medicines' => ['required', 'array', 'min:1', 'max:30'],
+            'medicines.*.name' => ['required', 'string', 'max:200'],
+            'medicines.*.dosage' => ['required', 'string', 'max:100'],
+            'medicines.*.frequency' => ['required', 'string', 'max:100'],
+            'medicines.*.duration' => ['required', 'string', 'max:100'],
             'medicines.*.instructions' => ['nullable', 'string', 'max:300'],
             'diagnosis' => ['nullable', 'string', 'max:500'],
-            'instructions' => ['nullable', 'string'],
+            'instructions' => ['nullable', 'string', 'max:2000'],
             'followup_date' => ['nullable', 'date'],
         ];
     }

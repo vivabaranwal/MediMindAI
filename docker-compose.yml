@@ -14,7 +14,6 @@ x-backend-env: &backend-env
   APP_URL: ${APP_URL:-http://localhost:3000}
   # The browser-facing host: Sanctum only treats requests from here as the first-party web app.
   SANCTUM_STATEFUL_DOMAINS: ${FRONTEND_HOST:-localhost:3000}
-  SESSION_DRIVER: database
   SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-false}
   SESSION_SAME_SITE: lax
   # Only the frontend container can reach the API, so its forwarded headers are trusted.
@@ -27,6 +26,12 @@ x-backend-env: &backend-env
   DB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
   FASTAPI_URL: http://ai-engine:8080
   FASTAPI_INTERNAL_SECRET: ${INTERNAL_API_SECRET:?set INTERNAL_API_SECRET}
+  FRONTEND_URL: ${FRONTEND_ORIGIN:-http://localhost:3000}
+  SESSION_DRIVER: database
+  CACHE_STORE: database
+  QUEUE_CONNECTION: database
+  REPORT_STORAGE: ${REPORT_STORAGE:-database}
+  DEMO_MODE: ${DEMO_MODE:-false}
   OTP_SMS_DRIVER: ${OTP_SMS_DRIVER:-log}
   SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
   SEED_CLINIC_PASSWORD: ${SEED_CLINIC_PASSWORD:-}
@@ -59,12 +64,20 @@ services:
     restart: unless-stopped
     environment:
       INTERNAL_API_SECRET: ${INTERNAL_API_SECRET:?set INTERNAL_API_SECRET}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:?set OPENAI_API_KEY}
-      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
-      QDRANT_URL: http://qdrant:6333
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      # Only the chosen provider's key is needed; a missing key starts the engine degraded (see /health).
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      # Local compose keeps its own Qdrant container; set QDRANT_URL/QDRANT_API_KEY in .env for Qdrant Cloud.
+      QDRANT_URL: ${QDRANT_URL:-http://qdrant:6333}
+      QDRANT_API_KEY: ${QDRANT_API_KEY:-}
+      PORT: "8080"
     depends_on:
       - qdrant
 
+  # One container: nginx + php-fpm + queue worker (report analysis) + scheduler (daily demo reset).
+  # The entrypoint runs the migrations, so no separate `migrate` step is needed.
   backend:
     build:
       context: ./backend
@@ -78,24 +91,11 @@ services:
       ai-engine:
         condition: service_started
 
-  # Analyses uploaded reports (OCR, structuring, indexing) in the background.
-  queue-worker:
-    build:
-      context: ./backend
-    restart: unless-stopped
-    command: ["php", "artisan", "queue:work", "--tries=3", "--timeout=240", "--sleep=3"]
-    environment: *backend-env
-    volumes:
-      - backend_storage:/var/www/html/storage/app
-    depends_on:
-      db:
-        condition: service_healthy
-      ai-engine:
-        condition: service_started
-
   frontend:
     build:
       context: ./frontend
+      args:
+        NEXT_PUBLIC_DEMO_MODE: ${DEMO_MODE:-false}
     restart: unless-stopped
     ports:
       - "3000:3000"

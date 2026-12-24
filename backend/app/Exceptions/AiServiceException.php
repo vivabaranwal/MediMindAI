@@ -24,7 +24,7 @@ class AiServiceException extends RuntimeException
     public function isRetryable(): bool
     {
         return in_array($this->errorCode, [
-            'ai_unreachable', 'llm_error', 'llm_output_invalid', 'retrieval_error', 'ocr_unavailable', 'internal_error',
+            'ai_unreachable', 'llm_error', 'llm_output_invalid', 'llm_rate_limited', 'retrieval_error', 'ocr_unavailable', 'internal_error',
         ], true);
     }
 

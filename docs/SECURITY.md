@@ -3,9 +3,13 @@
 ## Trust boundaries
 
 ```
-Internet ─► Next.js ─► Laravel API ─► private network: PostgreSQL, Qdrant, AI engine ─► OpenAI
+Internet ─► Next.js (Vercel) ─► Laravel API (Render) ─► AI engine (Render, shared secret) ─► Gemini / Qdrant Cloud
+                                     └─► Neon Postgres
 ```
-Only the web app and the Laravel API are published. Everything behind Laravel is reachable only from inside the Docker network.
+With docker compose only the web app is published and everything behind it stays on the Docker network. On free
+hosting the API and the engine have public URLs, so the engine refuses every internal call without
+`X-Internal-Secret` (constant-time compare), keeps `/docs` off and caps request bodies; Laravel's CORS is pinned to
+the web app. See the Security section of DEPLOY.md for the public-deployment controls.
 
 ## What was fixed (from the initial audit)
 
@@ -48,11 +52,13 @@ Local note: the existing `postgres_data_fresh` database was created with user `u
 
 ## Residual risks and recommendations
 
-1. **Bearer token in `localStorage`** is readable by any XSS. Move to Sanctum cookie mode for the SPA.
-2. **PHI at rest** (names, mobile, address) is plaintext in the database despite schema comments saying "encrypted". Use disk/volume encryption or Eloquent encrypted casts (note: breaks `LIKE` search).
-3. **No per-doctor access scoping**: any doctor can open any patient. Add policies tied to assignment if the clinic needs minimum-necessary access.
-4. **File storage** is local disk; use object storage with server-side encryption and signed URLs. No antivirus scan is run on uploads (content-type sniffing and size/page limits only).
-5. **`artisan serve` / dev server** is not hardened; deploy behind php-fpm + nginx with TLS.
-6. **Rate limits** exist on auth and AI endpoints; add edge limits (WAF/reverse proxy) before exposing publicly.
-7. **Third-party processing:** OpenAI receives clinical text. Confirm the data-processing agreement and region requirements (India DPDP) before production use.
-8. **Dependency hygiene:** `npm audit` reports advisories in the existing frontend toolchain; review before upgrading (some fixes are breaking).
+Fixed since the first version of this list: the bearer token in `localStorage` (the web app now uses an httpOnly
+Sanctum session cookie), `artisan serve` (nginx + php-fpm), plaintext PHI (Eloquent encrypted casts with a blind
+index for search), report files on an ephemeral disk (database storage), and missing edge-ish limits (body caps and
+per-IP/per-user rate limits on every write).
+
+1. **No per-doctor access scoping**: any doctor can open any patient (one clinic per deployment).
+2. **Report blobs** are not encrypted by the application (database encryption at rest applies). No antivirus scan.
+3. **Third-party processing:** the model provider receives de-identified clinical text (no name, phone or address). Gemini's free tier may use it to improve Google's products: demo data only; confirm the data-processing terms and region requirements (India DPDP) before production use.
+4. **Demo mode** lets anyone sign in as any role: never enable it with real data.
+5. **No WAF**: rate limits are per instance (database cache).

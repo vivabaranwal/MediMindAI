@@ -1,5 +1,7 @@
 "use client";
 
+import { useParams } from "next/navigation";
+
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useSeniorDoctorStore } from "@/store/seniorDoctorStore";
@@ -10,13 +12,9 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/LoadingState";
 
-interface PatientDetailsPageProps {
-  params: {
-    id: string;
-  };
-}
-
-export default function PatientDetailsPage({ params }: PatientDetailsPageProps) {
+export default function PatientDetailsPage() {
+  // Client component: read the route segment with the hook (Next 15 passes params as a Promise).
+  const params = useParams<{ id: string }>();
   const { patients, soapNotes, prescriptions, followups, loadEncounterForPatient } = useSeniorDoctorStore();
   const patientId = Number(params.id);
 

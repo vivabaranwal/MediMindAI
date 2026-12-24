@@ -1,4 +1,5 @@
 import apiClient from "@/services/apiClient";
+import type { ReportTextDto } from "@/types/ai";
 import { toApiError } from "@/lib/errors";
 import {
   AiBriefDto,
@@ -101,6 +102,10 @@ export const AiService = {
   // ---- reports
   reanalyzeReport: (reportId: number) =>
     call<unknown>(apiClient.post(`/reports/${reportId}/reanalyze`), "Could not restart report analysis."),
+
+  /** Text read from the report, page by page, with the OCR confidence (0-100). */
+  reportText: (reportId: number) =>
+    call<ReportTextDto>(apiClient.get(`/reports/${reportId}/text`), "Could not load the extracted text."),
 };
 
 export const DirectoryService = {

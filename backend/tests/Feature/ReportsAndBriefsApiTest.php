@@ -72,7 +72,7 @@ class ReportsAndBriefsApiTest extends TestCase
         Storage::fake();
         Sanctum::actingAs($this->doctorUser);
 
-        $file = UploadedFile::fake()->create('blood_test.pdf', 1000, 'application/pdf');
+        $file = UploadedFile::fake()->createWithContent('blood_test.pdf', \Tests\Support\SampleFiles::textPdf());
 
         $payload = [
             'file' => $file,
@@ -124,14 +124,14 @@ class ReportsAndBriefsApiTest extends TestCase
     }
 
     /**
-     * Test uploading report exceeding 20MB.
+     * Test uploading report exceeding the 10 MB cap.
      */
     public function test_cannot_upload_file_exceeding_size_limit(): void
     {
         Storage::fake();
         Sanctum::actingAs($this->doctorUser);
 
-        // 21MB file (21504 KB)
+        // 21 MB, over the 10 MB cap
         $file = UploadedFile::fake()->create('giant_scan.png', 21500, 'image/png');
 
         $payload = [

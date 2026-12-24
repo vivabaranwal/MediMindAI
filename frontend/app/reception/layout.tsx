@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { WhatToTry } from "@/components/demo/WhatToTry";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuthStore } from "@/store/authStore";
@@ -164,6 +165,7 @@ export default function ReceptionLayout({
 
         {/* Main content viewport */}
         <main className="flex-grow p-8 max-w-7xl w-full mx-auto animate-fade-in-up">
+          <WhatToTry role="reception" />
           {children}
         </main>
       </div>

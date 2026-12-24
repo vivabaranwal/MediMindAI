@@ -104,7 +104,7 @@ class AppointmentController extends Controller
     public function cancel(Request $request, int $id): JsonResponse
     {
         $request->validate([
-            'cancel_reason' => ['nullable', 'string'],
+            'cancel_reason' => ['nullable', 'string', 'max:500'],
         ]);
 
         try {

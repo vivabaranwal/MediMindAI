@@ -22,8 +22,11 @@ use App\Http\Controllers\Api\AnalyticsController;
 
 // ─── PUBLIC ROUTES ───────────────────────────────────────────
 Route::prefix('auth')->group(function () {
-    Route::post('/send-otp', [OtpController::class, 'send'])->middleware('throttle:5,1');
-    Route::post('/login',    [LoginController::class, 'login'])->middleware('throttle:10,1');
+    Route::get('/options',     [LoginController::class, 'options']);
+    Route::post('/send-otp',   [OtpController::class, 'send'])->middleware('throttle:5,1');
+    Route::post('/login',      [LoginController::class, 'login'])->middleware('throttle:10,1');
+    // Only with DEMO_MODE=true; 404 otherwise.
+    Route::post('/demo-login', \App\Http\Controllers\Auth\DemoLoginController::class)->middleware('throttle:demo-login');
 });
 
 // ─── AUTHENTICATED ROUTES ────────────────────────────────────
@@ -86,10 +89,11 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
     // ── Reports (Receptionists, Doctors, and Clinic Admins)
     Route::middleware(['role:front_desk|doctor|clinic_admin|super_admin'])->group(function () {
-        Route::post('/reports/upload',            [ReportController::class, 'upload']);
+        Route::post('/reports/upload',            [ReportController::class, 'upload'])->middleware('throttle:uploads');
         Route::get('/reports',                    [ReportController::class, 'index']);
         Route::get('/reports/{id}',               [ReportController::class, 'show']);
         Route::get('/reports/{id}/download',      [ReportController::class, 'download']);
+        Route::get('/reports/{id}/text',          [ReportController::class, 'text']);
         Route::delete('/reports/{id}',            [ReportController::class, 'destroy']);
         Route::post('/reports/{id}/reanalyze',    [ReportController::class, 'reanalyze'])->middleware('throttle:10,1');
     });

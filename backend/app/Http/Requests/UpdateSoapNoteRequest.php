@@ -14,10 +14,10 @@ class UpdateSoapNoteRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'subjective' => ['nullable', 'string'],
-            'objective' => ['nullable', 'string'],
-            'assessment' => ['nullable', 'string'],
-            'plan' => ['nullable', 'string'],
+            'subjective' => ['nullable', 'string', 'max:10000'],
+            'objective' => ['nullable', 'string', 'max:10000'],
+            'assessment' => ['nullable', 'string', 'max:10000'],
+            'plan' => ['nullable', 'string', 'max:10000'],
             'is_ai_generated' => ['sometimes', 'boolean'],
         ];
     }

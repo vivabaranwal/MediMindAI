@@ -38,6 +38,8 @@ class PrescriptionController extends Controller
             ], 404);
         }
 
+        \Illuminate\Support\Facades\Gate::authorize('view', $prescription);
+
         return response()->json([
             'success' => true,
             'data' => $prescription,

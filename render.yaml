@@ -1,0 +1,86 @@
+# Render Blueprint for the two free web services (Docker runtime, 512 MB RAM, sleep after 15 idle minutes).
+# Every secret has sync: false: Render asks for the value and nothing secret lives in git.
+# Note: services created from a public repository URL do not auto-deploy on push; use "Manual Deploy"
+# (or connect GitHub in Render to get auto-deploys). See DEPLOY.md.
+services:
+  # ------------------------------------------------------------------ Laravel API
+  - type: web
+    name: medimind-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /up
+    autoDeploy: false
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: APP_KEY            # php artisan key:generate --show
+        sync: false
+      - key: APP_URL            # https://medimind-api.onrender.com
+        sync: false
+      - key: FRONTEND_URL       # https://<your-app>.vercel.app
+        sync: false
+      - key: SANCTUM_STATEFUL_DOMAINS   # <your-app>.vercel.app (host only)
+        sync: false
+      - key: SESSION_SECURE_COOKIE
+        value: "true"
+      - key: SESSION_SAME_SITE
+        value: lax
+      - key: SESSION_DRIVER
+        value: database
+      - key: CACHE_STORE
+        value: database
+      - key: QUEUE_CONNECTION
+        value: database
+      - key: TRUSTED_PROXIES
+        value: "*"
+      - key: DB_CONNECTION
+        value: pgsql
+      - key: DB_URL             # Neon pooled connection string (...-pooler...?sslmode=require)
+        sync: false
+      - key: DB_MIGRATE_URL     # optional: Neon direct (non-pooled) connection string, used for migrations
+        sync: false
+      - key: FASTAPI_URL        # https://medimind-ai-engine.onrender.com
+        sync: false
+      - key: FASTAPI_INTERNAL_SECRET   # same value as the engine's INTERNAL_API_SECRET
+        sync: false
+      - key: REPORT_STORAGE
+        value: database
+      - key: DEMO_MODE
+        value: "true"
+      - key: OTP_SMS_DRIVER
+        value: log              # no SMS provider: OTP sign-in stays hidden in production
+      - key: LOG_LEVEL
+        value: info
+
+  # -------------------------------------------------------------- AI engine (FastAPI)
+  - type: web
+    name: medimind-ai-engine
+    runtime: docker
+    plan: free
+    rootDir: medimind-ai-engine
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: INTERNAL_API_SECRET   # python -c "import secrets; print(secrets.token_urlsafe(32))"
+        sync: false
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY        # https://aistudio.google.com/apikey
+        sync: false
+      - key: QDRANT_URL            # Qdrant Cloud cluster URL (https://...:6333)
+        sync: false
+      - key: QDRANT_API_KEY        # Qdrant Cloud API key
+        sync: false
+      - key: LLM_MAX_CONCURRENCY
+        value: "2"
+      - key: ENGINE_DOCS
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO

@@ -2,48 +2,69 @@
 
 namespace App\Services;
 
+use App\Contracts\ReportFileStore;
 use App\Jobs\AnalyzeReportJob;
 use App\Models\Report;
 use App\Repositories\Contracts\ReportRepositoryInterface;
+use App\Services\Reports\ReportFileInspector;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 
 class ReportService
 {
-    protected ReportRepositoryInterface $reportRepository;
-
-    public function __construct(ReportRepositoryInterface $reportRepository)
-    {
-        $this->reportRepository = $reportRepository;
+    public function __construct(
+        protected ReportRepositoryInterface $reportRepository,
+        protected ReportFileStore $files,
+        protected ReportFileInspector $inspector,
+    ) {
     }
 
     /**
-     * Upload and record a new medical report.
+     * Check the file by its bytes, store it under a random key and queue the analysis.
+     * The uploaded filename is kept only as a display label (path characters stripped).
      */
     public function uploadReport(UploadedFile $file, array $data, int $uploadedByUserId): Report
     {
-        // Store file inside 'reports' disk directory
-        $path = $file->store('reports');
+        $bytes = (string) file_get_contents($file->getRealPath());
+        $type = $this->inspector->inspect($bytes);
 
-        $reportData = [
+        return $this->createFromBytes($bytes, $type, $file->getClientOriginalName(), $data, $uploadedByUserId);
+    }
+
+    /** Used by uploads and by the demo seeder (sample files). */
+    public function createFromBytes(string $bytes, array $type, string $originalName, array $data, ?int $uploadedByUserId): Report
+    {
+        $key = $this->files->put($bytes, $type['extension']);
+
+        $report = $this->reportRepository->create([
             'patient_id' => $data['patient_id'],
             'encounter_id' => $data['encounter_id'] ?? null,
             'report_type' => $data['report_type'],
-            'file_name' => $file->getClientOriginalName(),
-            'file_path' => $path,
-            'file_size' => $file->getSize(),
-            'mime_type' => $file->getClientMimeType(),
+            'file_name' => self::displayName($originalName, $type['extension']),
+            'file_path' => $key,
+            'file_size' => strlen($bytes),
+            'mime_type' => $type['mime'], // from the bytes, never the browser's claim
             'uploaded_by' => $uploadedByUserId,
             'status' => 'pending_analysis',
             'ai_processed' => false,
             'uploaded_at' => now(),
-        ];
-
-        $report = $this->reportRepository->create($reportData);
+        ]);
 
         AnalyzeReportJob::dispatch($report->id)->afterCommit();
 
         return $report;
+    }
+
+    /** A filename safe to show and to send in Content-Disposition: no paths, no control characters. */
+    public static function displayName(string $name, string $extension): string
+    {
+        $base = basename(str_replace('\\', '/', $name));
+        $base = preg_replace('/[^\pL\pN ._()-]+/u', '_', $base) ?? '';
+        $base = trim(mb_substr($base, 0, 120), ' ._');
+        if ($base === '') {
+            $base = 'report';
+        }
+
+        return str_ends_with(mb_strtolower($base), '.' . $extension) ? $base : "{$base}.{$extension}";
     }
 
     /**
@@ -59,21 +80,20 @@ class ReportService
             app(\App\Services\AIGatewayService::class)->deleteReport($report->id);
         }
 
-        Storage::delete($report->file_path);
+        $this->files->delete($report->file_path);
         $report->delete();
     }
 
-    /**
-     * Find a report by ID.
-     */
+    public function contents(Report $report): ?string
+    {
+        return $this->files->get($report->file_path);
+    }
+
     public function getReport(int $id): ?Report
     {
         return $this->reportRepository->find($id);
     }
 
-    /**
-     * List reports by patient ID.
-     */
     public function getReportsForPatient(int $patientId)
     {
         return $this->reportRepository->findByPatientId($patientId);

@@ -68,3 +68,49 @@ describe("forwardToBackend", () => {
     expect(text).not.toContain("10.0.0.5");
   });
 });
+
+describe("forwardToBackend on free hosting", () => {
+  it("strips the Domain attribute so cookies land on the web app's own host", async () => {
+    fetchMock.mockResolvedValue(upstream("{}", {
+      cookies: ["laravel_session=b; Path=/; Domain=medimind-api.onrender.com; Secure; HttpOnly; SameSite=Lax", "XSRF-TOKEN=a; domain=.onrender.com; path=/"],
+    }));
+    const res = await forwardToBackend(new NextRequest("https://medimind.vercel.app/api/auth/demo-login", { method: "POST", body: "{}" }), "/api/auth/demo-login");
+    const cookies = res.headers.getSetCookie();
+    expect(cookies[0]).toBe("laravel_session=b; Path=/; Secure; HttpOnly; SameSite=Lax");
+    expect(cookies[1]).toBe("XSRF-TOKEN=a; path=/");
+    expect(cookies.join(";")).not.toMatch(/domain/i);
+  });
+
+  it("answers backend_unreachable (503) when Render cannot be reached", async () => {
+    fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+    const res = await forwardToBackend(new NextRequest("https://medimind.vercel.app/api/user"), "/api/user");
+    expect(res.status).toBe(503);
+    expect((await res.json()).code).toBe("backend_unreachable");
+  });
+
+  it("answers upstream_timeout (504) before the platform's own limit", async () => {
+    fetchMock.mockRejectedValue(Object.assign(new Error("timed out"), { name: "TimeoutError" }));
+    const res = await forwardToBackend(new NextRequest("https://medimind.vercel.app/api/user"), "/api/user");
+    expect(res.status).toBe(504);
+    expect((await res.json()).code).toBe("upstream_timeout");
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("falls back to the request's own origin when FRONTEND_ORIGIN is unset", async () => {
+    delete process.env.FRONTEND_ORIGIN;
+    fetchMock.mockResolvedValue(upstream("{}"));
+    await forwardToBackend(new NextRequest("https://medimind.vercel.app/api/user"), "/api/user");
+    expect((fetchMock.mock.calls[0][1].headers as Headers).get("origin")).toBe("https://medimind.vercel.app");
+  });
+});
+
+describe("route handlers", () => {
+  it("run on Node with a 60 s budget", async () => {
+    const api = await import("@/app/api/[...path]/route");
+    const csrf = await import("@/app/sanctum/csrf-cookie/route");
+    expect(api.runtime).toBe("nodejs");
+    expect(api.maxDuration).toBe(60);
+    expect(csrf.runtime).toBe("nodejs");
+    expect(csrf.maxDuration).toBe(60);
+  });
+});

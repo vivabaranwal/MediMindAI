@@ -18,6 +18,13 @@ class AuditLog extends Model
         'created_at' => 'datetime',
     ];
 
+    /** Entries can be added, never changed or removed through the application. */
+    protected static function booted(): void
+    {
+        static::updating(fn () => throw new \LogicException('Audit log entries are immutable.'));
+        static::deleting(fn () => throw new \LogicException('Audit log entries are immutable.'));
+    }
+
     /**
      * Get the user who triggered the action.
      */

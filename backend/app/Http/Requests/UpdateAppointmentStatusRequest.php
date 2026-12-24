@@ -23,7 +23,7 @@ class UpdateAppointmentStatusRequest extends FormRequest
     {
         return [
             'status' => ['required', 'string', 'in:booked,confirmed,in_queue,in_consultation,completed,cancelled,no_show'],
-            'cancel_reason' => ['nullable', 'required_if:status,cancelled', 'string'],
+            'cancel_reason' => ['nullable', 'required_if:status,cancelled', 'string', 'max:500'],
         ];
     }
 }

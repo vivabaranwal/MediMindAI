@@ -25,6 +25,8 @@ export interface UploadedReport {
   observations: string[];
   /** e.g. "patient_name_mismatch", "low_confidence_ocr" */
   warnings: string[];
+  ocrConfidence?: number | null;
+  lowConfidence?: boolean;
 }
 
 export interface Patient {

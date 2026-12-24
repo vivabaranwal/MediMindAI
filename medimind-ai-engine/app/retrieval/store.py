@@ -30,37 +30,72 @@ class Hit:
     score: float
 
 
-def make_client(settings: Settings) -> QdrantClient:
+def make_client(settings: Settings) -> QdrantClient | None:
+    """None when no vector store is configured: the engine still runs (reports are analysed, chat
+    answers from the chart only) and /health says "vector store not configured"."""
+    if not settings.QDRANT_URL:
+        return None
     if settings.QDRANT_URL == ":memory:":
         return QdrantClient(location=":memory:")
     return QdrantClient(url=settings.QDRANT_URL, api_key=settings.QDRANT_API_KEY, timeout=30)
 
 
+def _vector_size(info) -> int | None:
+    vectors = info.config.params.vectors
+    if isinstance(vectors, dict):  # named vectors: not ours
+        return None
+    return getattr(vectors, "size", None)
+
+
 class VectorStore:
-    def __init__(self, client: QdrantClient, embedder: Embedder, settings: Settings):
+    def __init__(self, client: QdrantClient | None, embedder: Embedder, settings: Settings):
         self._client = client
         self._embedder = embedder
         self._collection = settings.QDRANT_COLLECTION
-        self._dim = settings.EMBEDDING_DIM
+        self._dim = settings.embedding_dim
         self._ready = False
+
+    @property
+    def configured(self) -> bool:
+        return self._client is not None
 
     # ------------------------------------------------------------ lifecycle
 
     def _ensure_collection_sync(self) -> None:
-        if self._ready:
+        if self._ready or self._client is None:
             return
         existing = {c.name for c in self._client.get_collections().collections}
+        if self._collection in existing:
+            size = _vector_size(self._client.get_collection(self._collection))
+            if size != self._dim:
+                # Demo data only: the index is derived from reports Laravel still holds, so it is rebuilt
+                # by re-analysing. Never silently mix vectors of two sizes.
+                log.warning("vector_collection_recreated", extra={
+                    "collection": self._collection, "old_dim": size, "new_dim": self._dim})
+                self._client.delete_collection(self._collection)
+                existing.discard(self._collection)
         if self._collection not in existing:
             self._client.create_collection(
                 collection_name=self._collection,
                 vectors_config=qm.VectorParams(size=self._dim, distance=qm.Distance.COSINE),
             )
+        # patient_id is the filter on every query; Qdrant Cloud needs the index for filtered search.
         for field in ("patient_id", "report_id", "encounter_id"):
             try:
                 self._client.create_payload_index(self._collection, field, qm.PayloadSchemaType.INTEGER)
             except Exception:
                 pass  # already exists, or local mode (no payload indexes)
         self._ready = True
+
+    async def startup(self) -> None:
+        """Create/verify the collection at boot. Never fatal: a failure is logged and retried lazily."""
+        if not self.configured:
+            log.warning("vector_store_not_configured")
+            return
+        try:
+            await self._run(self._ensure_collection_sync)
+        except RetrievalError:
+            log.warning("vector_store_startup_failed")
 
     async def _run(self, fn, *args, **kwargs):
         try:
@@ -72,6 +107,8 @@ class VectorStore:
             raise RetrievalError() from exc
 
     async def ping(self) -> bool:
+        if not self.configured:
+            return False
         try:
             await self._run(self._ensure_collection_sync)
             return True
@@ -83,6 +120,9 @@ class VectorStore:
     async def upsert_report(
         self, *, report_id: int, patient_id: int, encounter_id: int | None, chunks: list[Chunk]
     ) -> int:
+        if not self.configured:
+            log.warning("report_not_indexed", extra={"report_id": report_id, "reason": "vector_store_not_configured"})
+            return 0
         await self._run(self._ensure_collection_sync)
         await self._run(self._delete_report_sync, report_id)  # idempotent re-ingest
         if not chunks:
@@ -121,12 +161,16 @@ class VectorStore:
         )
 
     async def delete_report(self, report_id: int) -> None:
+        if not self.configured:
+            return  # nothing was ever indexed
         await self._run(self._ensure_collection_sync)
         await self._run(self._delete_report_sync, report_id)
 
     # ---------------------------------------------------------------- reads
 
     async def search(self, *, query: str, patient_id: int, top_k: int) -> list[Hit]:
+        if not self.configured:
+            return []  # chat still answers from the chart Laravel sends
         await self._run(self._ensure_collection_sync)
         vector = await self._embedder.embed_query(query)
         must = [qm.FieldCondition(key="patient_id", match=qm.MatchValue(value=patient_id))]
@@ -146,3 +190,17 @@ class VectorStore:
                 report_id=pl["report_id"], page=pl["page"], text=pl["text"], score=p.score,
             ))
         return hits
+
+    async def delete_patient(self, patient_id: int) -> None:
+        """Remove every chunk of one patient (used by the daily demo reset)."""
+        if not self.configured:
+            return
+        await self._run(self._ensure_collection_sync)
+        await self._run(
+            self._client.delete,
+            collection_name=self._collection,
+            points_selector=qm.FilterSelector(
+                filter=qm.Filter(must=[qm.FieldCondition(key="patient_id", match=qm.MatchValue(value=patient_id))])
+            ),
+            wait=True,
+        )

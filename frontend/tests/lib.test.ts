@@ -60,3 +60,24 @@ describe("risk mapping", () => {
     expect(triageToAcuity("purple")).toBe("low acuity");
   });
 });
+
+describe("free-tier error messages", async () => {
+  const { toApiError } = await import("@/lib/errors");
+  const { AxiosError } = await import("axios");
+  const err = (status: number, data: unknown) =>
+    new AxiosError("x", "ERR", undefined, undefined, { status, data, statusText: "", headers: {}, config: {} as never });
+
+  it("says the AI is busy when the free-tier quota is hit", () => {
+    expect(toApiError(err(503, { code: "llm_rate_limited", message: "x" })).message).toBe(
+      "The AI is busy on the free tier. Please try again in a minute.",
+    );
+  });
+
+  it("says the AI engine is waking up and to retry", () => {
+    expect(toApiError(err(503, { code: "ai_unreachable" })).message).toMatch(/waking up.*Retry/);
+  });
+
+  it("gives a friendly message for any 429", () => {
+    expect(toApiError(err(429, { message: "Too Many Attempts." })).message).toBe("Too many requests. Please wait a minute and try again.");
+  });
+});

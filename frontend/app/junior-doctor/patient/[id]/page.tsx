@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useParams } from "next/navigation";
 import { useJuniorDoctorStore } from "@/store/juniorDoctorStore";
 import { PatientHeader } from "@/components/junior-doctor/PatientHeader";
 import { AssessmentTimeline } from "@/components/junior-doctor/AssessmentTimeline";
@@ -13,12 +13,6 @@ import { Alert } from "@/components/ui/Alert";
 import apiClient from "@/services/apiClient";
 import { toApiError } from "@/lib/errors";
 import { ReportDto } from "@/types/ai";
-
-interface PatientDetailsPageProps {
-  params: {
-    id: string;
-  };
-}
 
 interface PatientProfile {
   mobile: string | null;
@@ -40,7 +34,9 @@ const REPORT_STATUS: Record<ReportDto["status"], string> = {
 
 const show = (value: string | number | null | undefined) => (value === null || value === undefined || value === "" ? "Not recorded" : String(value));
 
-export default function PatientDetailsPage({ params }: PatientDetailsPageProps) {
+export default function PatientDetailsPage() {
+  // Client component: read the route segment with the hook (Next 15 passes params as a Promise).
+  const params = useParams<{ id: string }>();
   const router = useRouter();
   const { patients, assessments } = useJuniorDoctorStore();
   const patientId = Number(params.id);

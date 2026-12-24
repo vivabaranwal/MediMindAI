@@ -63,6 +63,8 @@ class PatientController extends Controller
             ], 404);
         }
 
+        \Illuminate\Support\Facades\Gate::authorize('view', $patient);
+
         $patient->loadMissing('allergies');
         $consents = app(\App\Services\Ai\ConsentService::class);
         $patient->setAttribute('ai_consent', $consents->hasAiConsent($patient));
