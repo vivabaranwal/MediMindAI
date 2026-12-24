@@ -21,7 +21,7 @@ def settings(**over):
 
 
 def test_valid_config_loads():
-    assert settings().llm_model == "gemini-2.5-flash"
+    assert settings().llm_model == "gemini-3.5-flash-lite"
 
 
 @pytest.mark.parametrize("secret", ["super-secret-token", "short", "changeme", "SECRET"])

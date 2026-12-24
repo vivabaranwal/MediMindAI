@@ -236,6 +236,6 @@ class FullClinicWorkflowTest extends TestCase
 
     private function meta(): array
     {
-        return ['model' => 'gemini-2.5-flash', 'input_tokens' => 120, 'output_tokens' => 60, 'latency_ms' => 900, 'prompt_version' => 'test'];
+        return ['model' => 'gemini-3.5-flash-lite', 'input_tokens' => 120, 'output_tokens' => 60, 'latency_ms' => 900, 'prompt_version' => 'test'];
     }
 }

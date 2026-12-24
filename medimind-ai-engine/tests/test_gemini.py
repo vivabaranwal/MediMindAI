@@ -93,7 +93,7 @@ def test_only_the_chosen_providers_key_is_needed():
 
 def test_provider_defaults():
     g = make_settings(EMBEDDING_DIM=None, LLM_PROVIDER="gemini")
-    assert (g.llm_model, g.embedding_model, g.embedding_dim) == ("gemini-2.5-flash", "gemini-embedding-001", 768)
+    assert (g.llm_model, g.embedding_model, g.embedding_dim) == ("gemini-3.5-flash-lite", "gemini-embedding-001", 768)
     o = make_settings(EMBEDDING_DIM=None, LLM_PROVIDER="openai")
     assert (o.llm_model, o.embedding_dim) == ("gpt-4o-mini", 1536)
 
@@ -149,7 +149,7 @@ class FakeCompletions:
 
 
 class FakeGeminiClient:
-    def __init__(self, outcomes=(), models=("gemini-2.5-flash",)):
+    def __init__(self, outcomes=(), models=("gemini-3.5-flash-lite",)):
         self.chat = SimpleNamespace(completions=FakeCompletions(outcomes))
         self._models = models
 
@@ -182,7 +182,7 @@ async def test_gemini_gateway_sends_the_gemini_schema_and_parses_the_answer():
     gw = gateway([SOAP_JSON])
     out, meta = await gw.structured(SoapLLMOutput, task="soap", prompt_version="v", system="sys", user="<case>x</case>")
     assert out == SoapLLMOutput(subjective="s", objective="o", assessment="a", plan="p")
-    assert (meta.model, meta.input_tokens, meta.output_tokens) == ("gemini-2.5-flash", 12, 7)
+    assert (meta.model, meta.input_tokens, meta.output_tokens) == ("gemini-3.5-flash-lite", 12, 7)
     sent = gw._client.chat.completions.requests[0]
     assert sent["response_format"]["json_schema"]["schema"] == gemini_schema(SoapLLMOutput)
     assert sent["messages"][0] == {"role": "system", "content": "sys"}
@@ -251,10 +251,10 @@ async def test_semaphore_bounds_concurrent_model_calls():
 
 async def test_model_check_warns_with_the_available_models(caplog):
     gw = gateway([])
-    assert await check_model_available(gw, "gemini-2.5-flash") is True
+    assert await check_model_available(gw, "gemini-3.5-flash-lite") is True
     assert await check_model_available(gw, "gemini-9-ultra") is False
     warning = next(r for r in caplog.records if r.getMessage() == "llm_model_not_found")
-    assert warning.available_models == ["gemini-2.5-flash"]
+    assert warning.available_models == ["gemini-3.5-flash-lite"]
 
 
 async def test_gemini_embedder_truncates_and_normalises():

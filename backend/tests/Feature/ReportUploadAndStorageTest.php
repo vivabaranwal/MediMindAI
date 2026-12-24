@@ -55,7 +55,7 @@ class ReportUploadAndStorageTest extends TestCase
             'abnormalities' => ['Total WBC Count: 14.8 x10^3/uL is high (reference 4.0 - 11.0) [page 1].'],
             'observations' => [], 'chunks_indexed' => 1,
             'page_texts' => $pages ?? [['page' => 1, 'ocr' => false, 'confidence' => null, 'text' => 'Total WBC Count 14.8 x10^3/uL 4.0 - 11.0']],
-            'disclaimer' => 'x', 'meta' => ['model' => 'gemini-2.5-flash', 'latency_ms' => 10, 'prompt_version' => 't'],
+            'disclaimer' => 'x', 'meta' => ['model' => 'gemini-3.5-flash-lite', 'latency_ms' => 10, 'prompt_version' => 't'],
         ])]);
     }
 
