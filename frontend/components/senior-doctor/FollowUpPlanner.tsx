@@ -4,6 +4,9 @@ import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
 import { FollowUpService } from "@/services/followup.service";
 
+/** The suggested text ends with a line break, so what the doctor types next starts on its own line. */
+const withNewLine = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
+
 interface FollowUpPlannerProps {
   initialTimeframe?: "3" | "7" | "14" | "30" | "custom";
   initialInstructions?: string;
@@ -27,18 +30,18 @@ export const FollowUpPlanner: React.FC<FollowUpPlannerProps> = ({
   useEffect(() => {
     // If empty instructions, populate standard default instructions
     if (!instructions) {
-      setInstructions(FollowUpService.getDefaultInstructions(timeframe));
+      setInstructions(withNewLine(FollowUpService.getDefaultInstructions(timeframe)));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeframe]);
 
   const handleTimeframeChange = (val: "3" | "7" | "14" | "30" | "custom") => {
     setTimeframe(val);
-    setInstructions(FollowUpService.getDefaultInstructions(val));
+    setInstructions(withNewLine(FollowUpService.getDefaultInstructions(val)));
   };
 
   const handleSave = () => {
-    onSave(timeframe, instructions, timeframe === "custom" ? customDays : undefined);
+    onSave(timeframe, instructions.trim(), timeframe === "custom" ? customDays : undefined);
     setSuccessAlert(true);
     setTimeout(() => setSuccessAlert(false), 2000);
   };
