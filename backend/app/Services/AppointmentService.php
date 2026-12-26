@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
 use Carbon\Carbon;
 use App\Enums\AppointmentStatus;
+use App\Exceptions\DuplicateVisitException;
 
 class AppointmentService
 {
@@ -27,6 +28,31 @@ class AppointmentService
      * Book a new appointment.
      */
     public function bookAppointment(array $data, int $bookedByUserId): Appointment
+    {
+        return DB::transaction(function () use ($data, $bookedByUserId) {
+            // Serialise bookings for this patient so two quick clicks cannot both pass the check below.
+            \App\Models\Patient::whereKey($data['patient_id'])->lockForUpdate()->first();
+
+            $open = $this->openVisitOn((int) $data['patient_id'], $data['appointment_date']);
+            if ($open) {
+                throw new DuplicateVisitException($open);
+            }
+
+            return $this->createAppointment($data, $bookedByUserId);
+        });
+    }
+
+    /** The patient's open visit (anything not completed, cancelled or a no-show) on the given day, if any. */
+    public function openVisitOn(int $patientId, string $date): ?Appointment
+    {
+        return Appointment::where('patient_id', $patientId)
+            ->whereDate('appointment_date', Carbon::parse($date)->toDateString())
+            ->whereNotIn('status', ['completed', 'cancelled', 'no_show'])
+            ->orderBy('id')
+            ->first();
+    }
+
+    private function createAppointment(array $data, int $bookedByUserId): Appointment
     {
         // Every new patient goes to the junior doctor first; the junior picks the senior at handoff.
         $doctorId = $this->junior()->id;

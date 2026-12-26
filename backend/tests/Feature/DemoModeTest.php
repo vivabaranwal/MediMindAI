@@ -66,7 +66,7 @@ class DemoModeTest extends TestCase
         $this->enableDemo();
 
         $this->assertSame(8, Patient::count());
-        $this->assertSame(['booked' => 2, 'completed' => 1, 'in_consultation' => 2, 'in_queue' => 2],
+        $this->assertSame(['booked' => 2, 'completed' => 3, 'in_consultation' => 2, 'in_queue' => 2],
             Appointment::selectRaw('status, count(*) as n')->groupBy('status')->orderBy('status')->pluck('n', 'status')->map(fn ($n) => (int) $n)->all());
         $this->assertSame(['Asha Menon', 'Dr. Kabir Rao', 'Dr. Meera Iyer', 'Clinic Admin'],
             User::orderBy('id')->get()->pluck('name')->all());
@@ -78,8 +78,26 @@ class DemoModeTest extends TestCase
         $this->assertSame(0, \App\Models\AiBrief::count(), 'no AI output is pre-generated');
         $this->assertSame(0, \App\Models\SoapNote::where('is_ai_generated', true)->count());
         $this->assertSame(1, \App\Models\SoapNote::where('doctor_signed', true)->count());
-        $this->assertSame(1, \App\Models\Prescription::where('doctor_approved', true)->count());
+        $this->assertSame(3, \App\Models\Prescription::where('doctor_approved', true)->count()); // today's + two earlier visits
         $this->assertSame(1, \App\Models\Followup::count());
+
+        // The senior doctor's demo case has the junior's typed handoff summary (not AI output).
+        $rohan = Patient::all()->firstWhere('name', DemoSeeder::MARKER_PATIENT);
+        $intake = \App\Models\Symptom::where('patient_id', $rohan->id)->first();
+        $summary = $intake->symptoms['summary'];
+        $this->assertNotEmpty($summary['subjective']);
+        $this->assertStringContainsString('5 days', $summary['timeline']);
+        $this->assertContains('Right ear feels blocked', $summary['symptoms']);
+        $this->assertContains('No swelling or tenderness behind the ear', $summary['negatives']);
+        $this->assertFalse((bool) $intake->ai_processed);
+
+        // Rohan's case shows one earlier visit of his own and one de-identified similar case.
+        $history = app(\App\Services\Clinical\CaseHistoryService::class);
+        $current = $intake->encounter;
+        $this->assertSame(['Seasonal allergic rhinitis'], array_column($history->previousVisits($current), 'diagnosis'));
+        $similar = $history->similarCases($current)['cases'];
+        $this->assertCount(1, $similar);
+        $this->assertSame(['60-69', 'Male', 'improved'], [$similar[0]['age_band'], $similar[0]['sex'], $similar[0]['outcome']]);
 
         $this->assertSame(['application/pdf', 'image/jpeg', 'image/png'], Report::orderBy('mime_type')->pluck('mime_type')->all());
         $this->assertTrue(Report::all()->every(fn ($r) => $r->status === 'pending_analysis'));

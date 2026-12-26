@@ -25,6 +25,8 @@ class AuditLogMiddleware
         'api/reports/{id}/text' => 'id',
         'api/encounters/{id}' => 'id',
         'api/encounters/{id}/soap' => 'id',
+        'api/encounters/{id}/previous-visits' => 'id',
+        'api/encounters/{id}/similar-cases' => 'id',
         'api/ai/briefs/{encounterId}' => 'encounterId',
         'api/prescriptions' => '?encounter_id',
         'api/appointments/{id}/prescription' => 'id',

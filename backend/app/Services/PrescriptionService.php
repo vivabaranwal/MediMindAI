@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Prescription;
 use App\Models\Encounter;
 use App\Repositories\Contracts\PrescriptionRepositoryInterface;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class PrescriptionService
@@ -28,6 +29,17 @@ class PrescriptionService
      * Save draft prescription. Enforces duplicate therapy and approval checks.
      */
     public function saveDraft(int $encounterId, array $data, int $doctorId): Prescription
+    {
+        // One draft per encounter: lock the encounter so two quick saves update the same draft
+        // instead of both creating one.
+        return DB::transaction(function () use ($encounterId, $data, $doctorId) {
+            Encounter::whereKey($encounterId)->lockForUpdate()->first();
+
+            return $this->saveDraftLocked($encounterId, $data, $doctorId);
+        });
+    }
+
+    private function saveDraftLocked(int $encounterId, array $data, int $doctorId): Prescription
     {
         $prescription = $this->prescriptionRepository->findByEncounterId($encounterId);
 

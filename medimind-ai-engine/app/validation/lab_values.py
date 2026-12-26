@@ -58,6 +58,22 @@ def normalise(text: str) -> str:
     return re.sub(r"\s+", "", text.lower().replace("–", "-").replace("—", "-").replace(" to ", "-"))
 
 
+# A "name" that is really a unit or a bare number (e.g. "mg/dL", "%", "7") is an OCR fragment, not a test.
+_UNIT_ONLY = re.compile(
+    r"^(?:%|(?:mg|g|ng|pg|µg|μg|mcg|iu|miu|u|mu|mmol|µmol|μmol|mol|meq|cells|ml|l|mm)"
+    r"(?:/(?:dl|l|ml|ul|µl|μl|mm3|cumm|hpf|min|hr|h|day|24h))?|10\^\d+/[a-zµμ]+|mmhg|fl|cumm|ratio)$",
+    re.I,
+)
+
+
+def has_test_name(name: str | None) -> bool:
+    """True when a value row names a test. Rows without one ("mg/dL 7 0-100") are dropped, never shown."""
+    text = re.sub(r"\s+", "", name or "")
+    if not re.search(r"[A-Za-z]", text):
+        return False
+    return not _UNIT_ONLY.match(text)
+
+
 def range_is_printed(reference_range: str, document_text: str) -> bool:
     return normalise(reference_range) in normalise(document_text)
 
@@ -70,7 +86,7 @@ def parse_lab_values(pages: list[tuple[int, str]]) -> list[tuple[int, LabValue]]
         for line in text.splitlines():
             for m in _LINE_VALUE.finditer(line):
                 name = re.sub(r"\s+", " ", m.group("name")).strip(" -,:")
-                if len(name) < 2 or name.lower() in {"page", "age", "date", "sample", "ref", "reference"}:
+                if len(name) < 2 or not has_test_name(name) or name.lower() in {"page", "age", "date", "sample", "ref", "reference"}:
                     continue
                 unit = m.group("unit")
                 item = LabValue(name=name, value=m.group("value"), unit=unit or None,

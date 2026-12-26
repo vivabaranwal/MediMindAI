@@ -92,9 +92,9 @@ Public (Laravel, `/api`, Sanctum bearer token):
 | Health | `GET /up`, `GET /api/health` (database + engine reachability, no model call) |
 | Directory | `GET /doctors` |
 | Patients | `apiResource /patients`, `POST /patients/{id}/consents` |
-| Appointments | `GET /appointments/queue`, `apiResource /appointments`, `POST /appointments/{id}/assessment` |
+| Appointments | `GET /appointments/queue`, `apiResource /appointments` (a second open visit for the same patient on the same day is refused with `409 visit_already_open`), `POST /appointments/{id}/assessment` |
 | Intake AI | `POST /appointments/{id}/intake/questions`, `…/intake/summary` |
-| Encounters | `GET /encounters`, `GET /encounters/{id}`, `POST …/complete` |
+| Encounters | `GET /encounters`, `GET /encounters/{id}`, `GET …/previous-visits` (same patient's earlier completed visits), `GET …/similar-cases` (de-identified closed cases of other consenting patients, plain keyword match on diagnosis or complaint, no AI), `POST …/complete` |
 | Brief | `GET /ai/briefs/{encounter}`, `POST /ai/briefs/{encounter}/regenerate` |
 | SOAP | `GET/PUT /encounters/{id}/soap`, `POST …/soap/generate`, `POST …/sign` |
 | Suggestions / chat | `POST /encounters/{id}/suggestions`, `POST /encounters/{id}/chat` |

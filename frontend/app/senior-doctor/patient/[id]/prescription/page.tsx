@@ -2,7 +2,7 @@
 
 import { useParams } from "next/navigation";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useSeniorDoctorStore } from "@/store/seniorDoctorStore";
 import { PatientHeader } from "@/components/senior-doctor/PatientHeader";
@@ -65,8 +65,17 @@ export default function PrescriptionPage() {
   const prescription = prescriptions[patientId] ?? { patientId, selectedDiagnosis: "", medications: [], status: "draft" as const };
   const state = ai[patientId];
 
+  // Saves run one after another, never side by side, so the server never sees two racing drafts.
+  const saveChain = useRef<Promise<unknown>>(Promise.resolve());
+
   /** Persist the full medication list and remember the draft's database id. */
-  const persist = async (medications: PrescriptionMedication[]) => {
+  const persist = (medications: PrescriptionMedication[]): Promise<void> => {
+    const next = saveChain.current.catch(() => undefined).then(() => persistNow(medications));
+    saveChain.current = next;
+    return next;
+  };
+
+  const persistNow = async (medications: PrescriptionMedication[]) => {
     if (!patient?.encounterId) return;
     const diagnosis = useSeniorDoctorStore.getState().prescriptions[patientId]?.selectedDiagnosis;
     const res = await savePrescriptionDraft(patient.encounterId, medications, undefined, undefined, diagnosis);
@@ -79,10 +88,10 @@ export default function PrescriptionPage() {
 
   const handleAddMedication = async (med: PrescriptionMedication) => {
     setActionError(null);
-    const previous = prescriptions[patientId]?.medications ?? [];
     addMedication(patientId, med);
     try {
-      await persist([...previous, med]);
+      // Read the list after adding: a closure copy could be stale if two adds land close together.
+      await persist(useSeniorDoctorStore.getState().prescriptions[patientId]?.medications ?? [med]);
     } catch (err) {
       removeMedication(patientId, med.id); // keep the screen truthful: it was not saved
       setActionError(toApiError(err, "Failed to save the prescription draft.").message);
@@ -91,7 +100,7 @@ export default function PrescriptionPage() {
 
   const handleRemoveMedication = async (medId: string) => {
     setActionError(null);
-    const previous = prescriptions[patientId]?.medications ?? [];
+    const previous = useSeniorDoctorStore.getState().prescriptions[patientId]?.medications ?? [];
     removeMedication(patientId, medId);
     try {
       await persist(previous.filter((m) => m.id !== medId));
@@ -105,7 +114,7 @@ export default function PrescriptionPage() {
 
   /** Throws on failure so the builder can offer the allergy-override confirmation. */
   const handleApprove = async (acknowledgeCritical: boolean) => {
-    const rx = prescriptions[patientId];
+    const rx = useSeniorDoctorStore.getState().prescriptions[patientId];
     if (!patient?.encounterId || !rx) return;
     await persist(rx.medications);
     const dbId = useSeniorDoctorStore.getState().prescriptions[patientId]?.dbId;

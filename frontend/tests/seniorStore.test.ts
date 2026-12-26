@@ -17,7 +17,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   useSeniorDoctorStore.setState({
     patients: [{ id: 3, token: 1, code: "PT-3", name: "Asha", age: 34, gender: "Female", status: "In Review", acuity: "low acuity", encounterId: 5 }],
-    ai: {}, recommendations: {}, assessments: {}, prescriptions: {}, soapNotes: {},
+    ai: {}, recommendations: {}, assessments: {}, prescriptions: {}, soapNotes: {}, similarCases: {},
   });
 });
 
@@ -90,8 +90,10 @@ describe("AI suggestions", () => {
 });
 
 describe("loading an encounter", () => {
-  function mockApi(overrides: { symptom?: unknown; reports?: unknown[]; patient?: Record<string, unknown> } = {}) {
+  function mockApi(overrides: { symptom?: unknown; reports?: unknown[]; patient?: Record<string, unknown>; visits?: unknown[] | "fail" } = {}) {
     get.mockImplementation((url: string) => {
+      if (url === "/encounters/5/previous-visits")
+        return overrides.visits === "fail" ? Promise.reject(new Error("down")) : Promise.resolve({ data: { data: overrides.visits ?? [] } });
       if (url === "/encounters") return Promise.resolve({ data: { data: [{ id: 5, patient_id: 3 }] } });
       if (url === "/encounters/5")
         return Promise.resolve({ data: { data: { id: 5, appointment_id: 50, status: "in_progress", appointment: { chief_complaint: "Ear pain", triage_level: "amber", slot_token: 2 }, symptom: overrides.symptom ?? null } } });
@@ -158,8 +160,50 @@ describe("loading an encounter", () => {
     expect(bad).toMatchObject({ status: "failed", analysisError: "ocr_failed", summary: null, values: [], type: "image" });
   });
 
+  it("maps the patient's earlier completed visits, and opens the page even if they fail to load", async () => {
+    mockApi({
+      visits: [
+        { encounter_id: 2, date: "2026-08-02", chief_complaint: "Blocked nose", diagnosis: "Allergic rhinitis", doctor_name: "Dr Meera", medicines: ["Cetirizine 10mg"], prescription_summary: "Cetirizine 10mg" },
+        { encounter_id: 1, date: "2026-05-10", chief_complaint: "Ear itch", diagnosis: null, doctor_name: null, medicines: [], prescription_summary: null },
+      ],
+    });
+    await useSeniorDoctorStore.getState().loadEncounterForPatient(3);
+    const visits = useSeniorDoctorStore.getState().patients[0].previousVisits!;
+    expect(visits).toHaveLength(2);
+    expect(visits[0]).toMatchObject({ reason: "Blocked nose", diagnosis: "Allergic rhinitis", doctor: "Dr Meera", medicines: ["Cetirizine 10mg"], notes: "Cetirizine 10mg" });
+    expect(visits[0].date).toMatch(/2026/);
+    expect(visits[1]).toMatchObject({ diagnosis: "", doctor: "", medicines: [], notes: "" }); // nothing invented
+
+    mockApi({ visits: "fail" });
+    await useSeniorDoctorStore.getState().loadEncounterForPatient(3);
+    expect(useSeniorDoctorStore.getState().patients[0].previousVisits).toEqual([]);
+  });
+
   it("throws when the patient has no active encounter, instead of inventing one", async () => {
     get.mockImplementation((url: string) => (url === "/encounters" ? Promise.resolve({ data: { data: [] } }) : Promise.reject(new Error("unexpected"))));
     await expect(useSeniorDoctorStore.getState().loadEncounterForPatient(3)).rejects.toThrow(/no active encounter/i);
+  });
+});
+
+describe("similar cases", () => {
+  it("maps de-identified cases and records failures without throwing", async () => {
+    get.mockResolvedValueOnce({
+      data: { data: { query: { source: "chief_complaint", terms: ["ear", "discharge"] }, cases: [
+        { age_band: "40-49", sex: "Male", diagnosis: "Otitis externa", chief_complaint: null, matched_on: "diagnosis", matched_terms: ["ear"], medicines: ["Ciprofloxacin ear drops"], follow_up_advised: true, outcome: "improved", visit_month: "2026-10" },
+      ] } },
+    });
+    await useSeniorDoctorStore.getState().loadSimilarCases(3);
+    expect(get).toHaveBeenCalledWith("/encounters/5/similar-cases");
+    const s = useSeniorDoctorStore.getState().similarCases[3];
+    expect(s.status).toBe("ready");
+    expect(s.data!.terms).toEqual(["ear", "discharge"]);
+    expect(s.data!.cases[0]).toEqual({
+      ageBand: "40-49", sex: "Male", diagnosis: "Otitis externa", chiefComplaint: null, matchedOn: "diagnosis", matchedTerms: ["ear"],
+      medicines: ["Ciprofloxacin ear drops"], followUpAdvised: true, outcome: "improved", visitMonth: "2026-10",
+    });
+
+    get.mockRejectedValueOnce(new Error("down"));
+    await expect(useSeniorDoctorStore.getState().loadSimilarCases(3)).resolves.toBeUndefined();
+    expect(useSeniorDoctorStore.getState().similarCases[3].status).toBe("error");
   });
 });

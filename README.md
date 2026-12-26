@@ -19,7 +19,9 @@ Deploying it yourself (free tiers: Vercel, Render, Neon, Qdrant Cloud, Gemini): 
 - **Admin**: staff management, analytics, and an audit trail of who viewed or changed each patient record, report and prescription. The trail stores field names, never values.
 - **Demo mode**: one-click "Try as …" sign-in per role, 8 fictional patients at every workflow stage, three sample reports (a text PDF, a scanned image, a phone photo), and a reset every day.
 
-Not implemented: voice dictation, similar-case matching, outcome projections, SMS delivery (OTP sign-in is hidden without an SMS provider).
+Similar past cases are a plain keyword match on diagnosis (or complaint) over completed visits of patients who consented to data use, shown de-identified; no AI is involved.
+
+Not implemented: voice dictation, outcome projections, SMS delivery (OTP sign-in is hidden without an SMS provider).
 
 ## Try the demo (one role at a time)
 

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useParams } from "next/navigation";
 import { useJuniorDoctorStore } from "@/store/juniorDoctorStore";
+import { EnsureQueuePatient } from "@/components/junior-doctor/EnsureQueuePatient";
 import { Alert } from "@/components/ui/Alert";
 import { PatientHeader } from "@/components/junior-doctor/PatientHeader";
 import { AssessmentWorkspace } from "@/components/junior-doctor/AssessmentWorkspace";
@@ -13,7 +14,7 @@ import { AssessmentTimeline } from "@/components/junior-doctor/AssessmentTimelin
 import { Button } from "@/components/ui/Button";
 import { CaseSummary } from "@/types/junior-doctor";
 
-export default function SummaryPage() {
+function SummaryPage() {
   // Client component: read the route segment with the hook (Next 15 passes params as a Promise).
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -102,5 +103,15 @@ export default function SummaryPage() {
         </div>
       </AssessmentWorkspace>
     </div>
+  );
+}
+
+/** Opened directly (deep link or reload), the store is empty: load today's queue before rendering. */
+export default function SummaryPageRoute() {
+  const params = useParams<{ id: string }>();
+  return (
+    <EnsureQueuePatient patientId={Number(params.id)}>
+      <SummaryPage />
+    </EnsureQueuePatient>
   );
 }

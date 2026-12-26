@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useParams } from "next/navigation";
 import { useJuniorDoctorStore } from "@/store/juniorDoctorStore";
+import { EnsureQueuePatient } from "@/components/junior-doctor/EnsureQueuePatient";
 import { PatientHeader } from "@/components/junior-doctor/PatientHeader";
 import { AssessmentTimeline } from "@/components/junior-doctor/AssessmentTimeline";
 import { AssessmentWorkspace } from "@/components/junior-doctor/AssessmentWorkspace";
@@ -34,7 +35,7 @@ const REPORT_STATUS: Record<ReportDto["status"], string> = {
 
 const show = (value: string | number | null | undefined) => (value === null || value === undefined || value === "" ? "Not recorded" : String(value));
 
-export default function PatientDetailsPage() {
+function PatientDetailsPage() {
   // Client component: read the route segment with the hook (Next 15 passes params as a Promise).
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -192,5 +193,15 @@ export default function PatientDetailsPage() {
         </div>
       </AssessmentWorkspace>
     </div>
+  );
+}
+
+/** Opened directly (deep link or reload), the store is empty: load today's queue before rendering. */
+export default function PatientDetailsPageRoute() {
+  const params = useParams<{ id: string }>();
+  return (
+    <EnsureQueuePatient patientId={Number(params.id)}>
+      <PatientDetailsPage />
+    </EnsureQueuePatient>
   );
 }

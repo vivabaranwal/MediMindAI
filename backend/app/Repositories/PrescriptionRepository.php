@@ -14,7 +14,8 @@ class PrescriptionRepository implements PrescriptionRepositoryInterface
 
     public function findByEncounterId(int $encounterId): ?Prescription
     {
-        return Prescription::where('encounter_id', $encounterId)->first();
+        // Oldest first: the draft every later save of this encounter updates.
+        return Prescription::where('encounter_id', $encounterId)->orderBy('id')->first();
     }
 
     public function create(array $data): Prescription

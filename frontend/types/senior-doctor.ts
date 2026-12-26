@@ -2,12 +2,35 @@ import type { Likelihood, LabValueDto, ReportDto } from "@/types/ai";
 
 export type RiskLevel = "low acuity" | "moderate acuity" | "high acuity" | "emergent acuity";
 
+/** One of the patient's earlier, completed visits, as recorded (empty strings when not recorded). */
 export interface PreviousVisit {
   date: string;
   reason: string;
   diagnosis: string;
   doctor: string;
+  /** Short prescription summary: the medicine names. */
   notes: string;
+  medicines: string[];
+}
+
+/** A closed case of another patient, de-identified, matched by diagnosis (or complaint) keywords. */
+export interface SimilarCase {
+  ageBand: string | null;
+  sex: string | null;
+  diagnosis: string | null;
+  chiefComplaint: string | null;
+  matchedOn: "diagnosis" | "chief_complaint" | null;
+  matchedTerms: string[];
+  medicines: string[];
+  followUpAdvised: boolean;
+  outcome: "improved" | "no_change" | "worsened" | string | null;
+  visitMonth: string | null;
+}
+
+export interface SimilarCasesResult {
+  terms: string[];
+  source: "diagnosis" | "chief_complaint" | null;
+  cases: SimilarCase[];
 }
 
 export interface UploadedReport {

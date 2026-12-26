@@ -60,6 +60,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
         // Encounters
         Route::get('/encounters',                 [EncounterController::class, 'index']);
         Route::get('/encounters/{id}',            [EncounterController::class, 'show']);
+        Route::get('/encounters/{id}/previous-visits', [EncounterController::class, 'previousVisits']);
+        Route::get('/encounters/{id}/similar-cases',   [EncounterController::class, 'similarCases']);
         Route::post('/encounters/{id}/complete',  [EncounterController::class, 'complete']);
 
         // SOAP Notes

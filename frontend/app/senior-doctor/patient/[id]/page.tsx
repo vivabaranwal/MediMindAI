@@ -114,7 +114,7 @@ export default function PatientDetailsPage() {
                   <span className="text-[10px] text-gray-400 font-bold block uppercase tracking-wider">MODULE 1</span>
                   <h4 className="text-xs font-bold text-gray-650 uppercase tracking-wider mt-0.5">Clinical Review Center</h4>
                   <p className="text-[11px] text-gray-400 mt-1 leading-normal">
-                    Inspect AI differentials, OCR lab metrics, and similar patient outcomes.
+                    Inspect AI differentials, OCR lab metrics, and similar past cases (de-identified).
                   </p>
                 </div>
                 <Link href={`/senior-doctor/patient/${patientId}/clinical-review`}>

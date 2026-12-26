@@ -7,6 +7,7 @@ use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Encounter;
 use App\Models\Followup;
+use App\Models\Outcome;
 use App\Models\Patient;
 use App\Models\Prescription;
 use App\Models\SoapNote;
@@ -27,7 +28,8 @@ use RuntimeException;
  * patients already exist (php artisan demo:reset wipes and reseeds).
  *
  * Every person here is invented. The only clinical text written here is the record of the one finished
- * visit, typed as a doctor would type it; it is not AI output and is not stored in AI tables. No AI brief,
+ * visit and one junior doctor's handoff summary, typed as a doctor would type them; neither is AI output
+ * and neither is stored in AI tables. No AI brief,
  * summary or suggestion is pre-generated: visitors trigger those live. The three sample reports are queued
  * for analysis like a real upload.
  */
@@ -110,11 +112,17 @@ class DemoSeeder extends Seeder
 
         $token = 0;
         $appointment = function (Patient $p, Doctor $doctor, string $status, string $time, string $complaint, string $triage = 'green') use ($u, $today, &$token): Appointment {
-            return Appointment::create([
+            $a = Appointment::create([
                 'patient_id' => $p->id, 'doctor_id' => $doctor->id, 'appointment_date' => $today,
                 'appointment_time' => $time, 'slot_token' => ++$token, 'type' => 'regular', 'status' => $status,
                 'triage_level' => $triage, 'chief_complaint' => $complaint, 'booked_by' => $u['reception']->id,
             ]);
+            // Checked in at the desk a while before the consultations below started (30 minutes ago),
+            // so today's wait time in the admin analytics is a real figure from the demo data.
+            $a->created_at = now()->subMinutes(30 + 4 * $token);
+            $a->save();
+
+            return $a;
         };
 
         $encounter = fn (Appointment $a, Doctor $doctor, string $status = 'in_progress') => Encounter::create([
@@ -159,6 +167,15 @@ class DemoSeeder extends Seeder
             ['Any swelling or tenderness behind the ear?', 'No'],
             ['Any change in hearing?', 'Right ear feels blocked'],
             ['Any dizziness or facial weakness?', 'No'],
+        ], [
+            // Intake summary as the junior doctor wrote it at handoff (typed, not AI output).
+            'subjective' => '34-year-old man with right ear pain for 5 days, now with yellowish discharge from the right ear since yesterday and a blocked feeling in that ear.',
+            'timeline' => 'Right ear pain began 5 days ago and has slowly worsened. Yellowish discharge started yesterday; since then the ear has felt blocked.',
+            'symptoms' => ['Right ear pain for 5 days', 'Yellowish discharge from the right ear since yesterday', 'Right ear feels blocked', 'Temperature 100.4 °F at triage'],
+            'negatives' => ['No swelling or tenderness behind the ear', 'No dizziness', 'No facial weakness'],
+            'clinical_notes' => 'HR 92, BP 124/80, SpO2 98% at triage. Ear not examined with an otoscope yet; please examine the canal and drum.',
+            'risk_level' => 'medium',
+            'red_flags' => [],
         ]);
         $this->report($rohan, $e, 'blood_test', 'cbc-report.pdf', $u['reception']);
         $this->report($rohan, $e, 'blood_test', 'lab-photo.jpg', $u['reception']);
@@ -171,6 +188,15 @@ class DemoSeeder extends Seeder
             ['Any ear pain or discharge?', 'No'],
         ]);
         $this->report($kavya, $e, 'audiogram', 'audiogram-scan.png', $u['reception']);
+
+        // -------------------- earlier closed visits (doctor-typed records): Rohan's own past visit for
+        // "Previous consultation records", and another patient's closed ear case for "Similar past cases".
+        $this->pastVisit($rohan, $u['senior'], Carbon::today()->subMonths(4), 'Sneezing and blocked nose for a week',
+            'Seasonal allergic rhinitis', [['Cetirizine 10 mg', '1 tablet', 'Once daily at night', '10 days', '']]);
+        $past = $this->pastVisit($imran, $u['senior'], Carbon::today()->subMonths(2), 'Left ear pain and discharge for 4 days',
+            'Acute otitis externa with ear discharge, left ear',
+            [['Ciprofloxacin 0.3% ear drops', '3 drops', 'Twice daily', '7 days', 'Keep the ear dry'], ['Paracetamol 500 mg', '1 tablet', 'Every 6 hours if needed', '3 days', '']]);
+        Outcome::create(['encounter_id' => $past->id, 'patient_id' => $imran->id, 'treatment_worked' => 'improved', 'ai_outcome_label' => 'normal']);
 
         // ------------------------------- 1 finished visit (record written by the doctor, not by AI)
         $a = $appointment($dev, $u['senior'], 'completed', '09:00:00', 'Left ear ache for 2 days');
@@ -205,14 +231,41 @@ class DemoSeeder extends Seeder
         ]);
     }
 
-    private function intake(Encounter $e, Patient $p, array $vitals, array $qa): void
+    /** A completed visit on an earlier day with its signed prescription, as the doctor recorded it. */
+    private function pastVisit(Patient $p, Doctor $doctor, Carbon $day, string $complaint, string $diagnosis, array $medicines): Encounter
+    {
+        $at = $day->copy()->setTime(10, 30);
+        $a = Appointment::create([
+            'patient_id' => $p->id, 'doctor_id' => $doctor->id, 'appointment_date' => $day->toDateString(),
+            'appointment_time' => '10:00:00', 'slot_token' => 1, 'type' => 'regular', 'status' => 'completed',
+            'triage_level' => 'green', 'chief_complaint' => $complaint, 'completed_at' => $at,
+        ]);
+        $a->created_at = $day->copy()->setTime(10, 0);
+        $a->save();
+        $e = Encounter::create([
+            'appointment_id' => $a->id, 'patient_id' => $p->id, 'doctor_id' => $doctor->id, 'encounter_date' => $day->toDateString(),
+            'status' => 'completed', 'started_at' => $day->copy()->setTime(10, 12), 'completed_at' => $at,
+        ]);
+        Prescription::create([
+            'encounter_id' => $e->id, 'patient_id' => $p->id, 'doctor_id' => $doctor->id,
+            'medicines' => array_map(fn ($m) => array_combine(['name', 'dosage', 'frequency', 'duration', 'instructions'], $m), $medicines),
+            'diagnosis' => $diagnosis, 'instructions' => 'Return if symptoms worsen.',
+            'followup_date' => $day->copy()->addDays(7)->toDateString(),
+            'is_ai_drafted' => false, 'doctor_approved' => true, 'approved_at' => $at,
+        ]);
+
+        return $e;
+    }
+
+    /** @param array|null $summary the junior doctor's handoff summary, typed (never AI output) */
+    private function intake(Encounter $e, Patient $p, array $vitals, array $qa, ?array $summary = null): void
     {
         Symptom::create([
             'encounter_id' => $e->id, 'patient_id' => $p->id, 'collected_via' => 'form',
             'symptoms' => [
                 'vitals' => array_filter($vitals, fn ($v) => $v !== null),
                 'questions' => array_map(fn ($q) => ['text' => $q[0], 'answer' => $q[1], 'status' => 'accepted', 'category' => 'History'], $qa),
-                'summary' => null, // no AI summary is pre-generated
+                'summary' => $summary, // typed handoff summary where given; no AI summary is pre-generated
             ],
             'red_flags' => [],
             'transcription' => '',

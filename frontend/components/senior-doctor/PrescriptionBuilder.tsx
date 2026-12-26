@@ -105,7 +105,10 @@ export const PrescriptionBuilder: React.FC<PrescriptionBuilderProps> = ({
   const [duration, setDuration] = useState("");
   const [instructions, setInstructions] = useState("");
 
-  const [checking, setChecking] = useState(false);
+  /** "checking": safety check running; "saving": adding to the draft. One add at a time. */
+  const [phase, setPhase] = useState<"idle" | "checking" | "saving">("idle");
+  const inFlight = useRef(false);
+  const checking = phase !== "idle";
   const [pending, setPending] = useState<Pending | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -126,7 +129,9 @@ export const PrescriptionBuilder: React.FC<PrescriptionBuilderProps> = ({
 
   /** Run the server-side safety check for one medicine, then add it (or ask for an override). */
   const checkAndAdd = async (med: PrescriptionMedication) => {
-    setChecking(true);
+    if (inFlight.current) return; // a double click or Enter must not check or save twice
+    inFlight.current = true;
+    setPhase("checking");
     setError(null);
     setNotice(null);
     try {
@@ -142,13 +147,15 @@ export const PrescriptionBuilder: React.FC<PrescriptionBuilderProps> = ({
       if (alerts.some((a) => a.severity === "critical")) {
         setPending({ med: withAlerts, alerts }); // doctor must explicitly override
       } else {
-        await onAddMedication(withAlerts);
+        setPhase("saving");
         reset();
+        await onAddMedication(withAlerts);
       }
     } catch (err) {
       setError(toApiError(err, "The safety check could not be completed.").message);
     } finally {
-      setChecking(false);
+      inFlight.current = false;
+      setPhase("idle");
     }
   };
 
@@ -176,10 +183,18 @@ export const PrescriptionBuilder: React.FC<PrescriptionBuilderProps> = ({
   };
 
   const confirmOverride = async () => {
-    if (!pending) return;
-    await onAddMedication(pending.med);
+    if (!pending || inFlight.current) return;
+    inFlight.current = true;
+    setPhase("saving");
+    const med = pending.med;
     setPending(null);
     reset();
+    try {
+      await onAddMedication(med);
+    } finally {
+      inFlight.current = false;
+      setPhase("idle");
+    }
   };
 
   const handleCustomSubmit = () => {
@@ -327,7 +342,7 @@ export const PrescriptionBuilder: React.FC<PrescriptionBuilderProps> = ({
                   <Button type="button" variant="secondary" size="sm" onClick={() => setPending(null)}>
                     Don&apos;t add
                   </Button>
-                  <Button type="button" variant="danger" size="sm" onClick={confirmOverride}>
+                  <Button type="button" variant="danger" size="sm" onClick={confirmOverride} disabled={checking}>
                     Add anyway (I have reviewed this)
                   </Button>
                 </div>
@@ -339,7 +354,7 @@ export const PrescriptionBuilder: React.FC<PrescriptionBuilderProps> = ({
                 + Enter Medicine Not Listed
               </Button>
               <Button type="submit" variant="primary" disabled={!name.trim() || checking || !!pending} className="tracking-wider font-bold">
-                {checking ? "CHECKING SAFETY..." : "CHECK & ADD TO PRESCRIPTION"}
+                {phase === "checking" ? "CHECKING SAFETY..." : phase === "saving" ? "ADDING..." : "CHECK & ADD TO PRESCRIPTION"}
               </Button>
             </div>
           </form>

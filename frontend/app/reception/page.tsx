@@ -307,7 +307,7 @@ export default function ReceptionDashboard() {
                           className="px-3 min-w-0"
                           title="Send to Doctor"
                         >
-                          Start Consult
+                          Send to Doctor
                         </Button>
                       )}
                       <Link href={`/reception/patient/${patient.id}`}>

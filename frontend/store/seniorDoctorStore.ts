@@ -10,7 +10,9 @@ import {
   Patient,
   Prescription,
   PrescriptionMedication,
+  PreviousVisit,
   Recommendation,
+  SimilarCasesResult,
   SOAPNote,
   UploadedReport,
 } from "@/types/senior-doctor";
@@ -40,6 +42,8 @@ interface SeniorDoctorStore {
   soapNotes: Record<number, SOAPNote>;
   prescriptions: Record<number, Prescription>;
   followups: Record<number, FollowUpPlan>;
+  /** De-identified similar closed cases per patient (keyword match, not AI). */
+  similarCases: Record<number, Section<SimilarCasesResult>>;
 
   selectPatient: (patientId: number | null) => void;
   updateRecommendationStatus: (
@@ -65,6 +69,8 @@ interface SeniorDoctorStore {
   loadBrief: (patientId: number, regenerate?: boolean) => Promise<void>;
   /** Generate decision-support suggestions (cached for the session unless `force`). Never throws. */
   loadSuggestions: (patientId: number, force?: boolean) => Promise<void>;
+  /** Load similar closed cases for the patient's current encounter. Never throws; state carries the error. */
+  loadSimilarCases: (patientId: number) => Promise<void>;
 
   saveSoapDraft: (encounterId: number, fields: { subjective?: string; objective?: string; assessment?: string; plan?: string }) => Promise<unknown>;
   signSoapNote: (encounterId: number) => Promise<unknown>;
@@ -88,6 +94,8 @@ const asList = (value: unknown): string[] => {
   return [];
 };
 
+const UNIT_ONLY = /^(?:%|(?:mg|g|ng|pg|mcg|iu|u|mmol|mol|meq|ml|l|mm)(?:\/(?:dl|l|ml|ul|mm3|cumm|hpf|min|h|day))?|mmhg|fl)$/i;
+
 const mapReport = (r: ReportDto): UploadedReport => ({
   id: String(r.id),
   reportId: r.id,
@@ -98,7 +106,8 @@ const mapReport = (r: ReportDto): UploadedReport => ({
   analysisError: r.analysis_error,
   documentType: r.ai_findings?.document_type ?? null,
   summary: r.ai_summary,
-  values: r.ai_findings?.values ?? [],
+  // Rows stored before the engine dropped unnamed values ("mg/dL 7 0-100") are hidden here too.
+  values: (r.ai_findings?.values ?? []).filter((v) => /[A-Za-z]/.test(String(v.name ?? "")) && !UNIT_ONLY.test(String(v.name).trim())),
   abnormalities: r.ai_findings?.abnormalities ?? [],
   observations: r.ai_findings?.observations ?? [],
   warnings: r.ai_findings?.warnings ?? [],
@@ -143,6 +152,37 @@ const mapPatientBase = (p: any, appt: any | null, encounter: any | null): Patien
   };
 };
 
+/** Earlier completed visits exactly as recorded; nothing is filled in when a field is missing. */
+export const mapPreviousVisits = (rows: any[] | null | undefined): PreviousVisit[] =>
+  (rows ?? []).map((v) => {
+    const medicines: string[] = Array.isArray(v.medicines) ? v.medicines.map(String) : [];
+    return {
+      date: v.date ? new Date(`${v.date}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "",
+      reason: v.chief_complaint ?? "",
+      diagnosis: v.diagnosis ?? "",
+      doctor: v.doctor_name ?? "",
+      notes: v.prescription_summary ?? "",
+      medicines,
+    };
+  });
+
+export const mapSimilarCases = (d: any): SimilarCasesResult => ({
+  terms: Array.isArray(d?.query?.terms) ? d.query.terms.map(String) : [],
+  source: d?.query?.source ?? null,
+  cases: (d?.cases ?? []).map((c: any) => ({
+    ageBand: c.age_band ?? null,
+    sex: c.sex ?? null,
+    diagnosis: c.diagnosis ?? null,
+    chiefComplaint: c.chief_complaint ?? null,
+    matchedOn: c.matched_on ?? null,
+    matchedTerms: Array.isArray(c.matched_terms) ? c.matched_terms.map(String) : [],
+    medicines: Array.isArray(c.medicines) ? c.medicines.map(String) : [],
+    followUpAdvised: Boolean(c.follow_up_advised),
+    outcome: c.outcome ?? null,
+    visitMonth: c.visit_month ?? null,
+  })),
+});
+
 const toRecommendations = (s: SuggestionsDto): Recommendation[] => [
   ...s.differentials.map((d, i): Recommendation => ({
     id: `dx-${i}`,
@@ -183,6 +223,7 @@ export const useSeniorDoctorStore = create<SeniorDoctorStore>((set, get) => {
     soapNotes: {},
     prescriptions: {},
     followups: {},
+    similarCases: {},
 
     selectPatient: (patientId) => set({ activePatientId: patientId }),
 
@@ -291,10 +332,12 @@ export const useSeniorDoctorStore = create<SeniorDoctorStore>((set, get) => {
         if (!encounter) throw new Error("No active encounter found for this patient.");
         const encounterId: number = encounter.id;
 
-        const [detailRes, patientRes, reportsRes] = await Promise.all([
+        const [detailRes, patientRes, reportsRes, visitsRes] = await Promise.all([
           apiClient.get(`/encounters/${encounterId}`),
           apiClient.get(`/patients/${patientId}`),
           apiClient.get("/reports", { params: { patient_id: patientId } }),
+          // Past visits are context, not required: if they fail to load, the page still opens.
+          apiClient.get(`/encounters/${encounterId}/previous-visits`).catch(() => null),
         ]);
         const detail = detailRes.data?.data ?? {};
         const patientData = patientRes.data?.data ?? {};
@@ -332,6 +375,7 @@ export const useSeniorDoctorStore = create<SeniorDoctorStore>((set, get) => {
           ...base,
           vitals: mapVitals(sym.vitals),
           uploadedReports: reports.map(mapReport),
+          previousVisits: mapPreviousVisits(visitsRes?.data?.data),
           aiConsent: Boolean(patientData.ai_consent),
           encounterId,
           appointmentId: detail.appointment_id,
@@ -390,6 +434,20 @@ export const useSeniorDoctorStore = create<SeniorDoctorStore>((set, get) => {
       } catch (err) {
         const e = toApiError(err, "Could not generate suggestions.");
         setAi(patientId, { suggestions: { status: "error", error: e.message, code: e.code } });
+      }
+    },
+
+    loadSimilarCases: async (patientId) => {
+      const patient = get().patients.find((p) => p.id === patientId);
+      if (!patient?.encounterId) return;
+      set((state) => ({ similarCases: { ...state.similarCases, [patientId]: { status: "loading", data: state.similarCases[patientId]?.data } } }));
+      try {
+        const res = await apiClient.get(`/encounters/${patient.encounterId}/similar-cases`);
+        const data = mapSimilarCases(res.data?.data);
+        set((state) => ({ similarCases: { ...state.similarCases, [patientId]: { status: "ready", data } } }));
+      } catch (err) {
+        const e = toApiError(err, "Could not load similar cases.");
+        set((state) => ({ similarCases: { ...state.similarCases, [patientId]: { status: "error", error: e.message, code: e.code } } }));
       }
     },
 

@@ -15,14 +15,15 @@ class AdminUserService
         $this->userRepository = $userRepository;
     }
 
+    /** The staff directory. Patient portal accounts are not staff and are left out. */
     public function getAllUsers()
     {
-        return $this->userRepository->all();
+        return User::staff()->orderBy('id')->get();
     }
 
     public function getUserById(int $id)
     {
-        return $this->userRepository->find($id);
+        return User::staff()->find($id);
     }
 
     public function createUser(array $data)
@@ -54,7 +55,7 @@ class AdminUserService
 
     public function updateUser(int $id, array $data)
     {
-        $user = $this->userRepository->find($id);
+        $user = $this->getUserById($id);
         if (!$user) {
             return null;
         }
@@ -93,6 +94,6 @@ class AdminUserService
 
     public function deleteUser(int $id): bool
     {
-        return $this->userRepository->delete($id);
+        return $this->getUserById($id) !== null && $this->userRepository->delete($id);
     }
 }

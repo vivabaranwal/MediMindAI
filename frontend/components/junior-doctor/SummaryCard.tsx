@@ -76,11 +76,15 @@ export const SummaryCard: React.FC<SummaryCardProps> = ({
               IDENTIFIED POSITIVE SYMPTOMS
             </label>
             <ul className="space-y-2">
-              {summary.symptoms.map((s, idx) => (
-                <li key={idx} className="text-xs font-semibold text-gray-600 bg-clinical-green-light/20 border-l-[3px] border-clinical-green p-2.5 rounded-[2px]">
-                  {s}
-                </li>
-              ))}
+              {summary.symptoms.length > 0 ? (
+                summary.symptoms.map((s, idx) => (
+                  <li key={idx} className="text-xs font-semibold text-gray-600 bg-clinical-green-light/20 border-l-[3px] border-clinical-green p-2.5 rounded-[2px]">
+                    {s}
+                  </li>
+                ))
+              ) : (
+                <li className="text-xs text-gray-450">None noted</li>
+              )}
             </ul>
           </div>
 
@@ -89,11 +93,15 @@ export const SummaryCard: React.FC<SummaryCardProps> = ({
               RELEVANT DIFFERENTIAL NEGATIVES
             </label>
             <ul className="space-y-2">
-              {summary.negatives.map((n, idx) => (
-                <li key={idx} className="text-xs font-semibold text-gray-600 bg-clinical-red-light/20 border-l-[3px] border-clinical-red p-2.5 rounded-[2px]">
-                  {n}
-                </li>
-              ))}
+              {summary.negatives.length > 0 ? (
+                summary.negatives.map((n, idx) => (
+                  <li key={idx} className="text-xs font-semibold text-gray-600 bg-clinical-red-light/20 border-l-[3px] border-clinical-red p-2.5 rounded-[2px]">
+                    {n}
+                  </li>
+                ))
+              ) : (
+                <li className="text-xs text-gray-450">None noted</li>
+              )}
             </ul>
           </div>
         </div>
