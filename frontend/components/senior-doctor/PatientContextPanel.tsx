@@ -73,19 +73,26 @@ export const PatientContextPanel: React.FC<PatientContextPanelProps> = ({ patien
               <div className="space-y-3.5">
                 {patient.previousVisits.map((v, i) => (
                   <div key={i} className="bg-gray-50 p-2.5 border border-gray-200 rounded">
-                    <div className="flex justify-between items-center text-[10px] border-b border-gray-200 pb-1.5 mb-1.5 font-bold">
-                      <span className="text-clinical-blue">{v.date}</span>
-                      <span className="text-gray-400">{v.doctor}</span>
+                    <div className="flex justify-between items-center text-[10px] border-b border-gray-200 pb-1.5 mb-1.5 font-bold gap-2">
+                      <span className="text-clinical-blue">{v.date || "Date not recorded"}</span>
+                      <span className="text-gray-400 normal-case">{v.doctor || "Doctor not recorded"}</span>
                     </div>
-                    <span className="text-gray-650 font-bold block text-xs leading-none">{v.diagnosis}</span>
-                    <p className="text-[10px] text-gray-400 mt-1.5 normal-case font-normal leading-relaxed">
-                      &ldquo;{v.notes}&rdquo;
+                    <span className="text-gray-650 font-bold block text-xs leading-snug normal-case">{v.diagnosis || "Diagnosis not recorded"}</span>
+                    {v.reason && (
+                      <p className="text-[10px] text-gray-500 mt-1 normal-case font-normal leading-relaxed">
+                        <span className="font-bold uppercase text-gray-400">Complaint: </span>
+                        {v.reason}
+                      </p>
+                    )}
+                    <p className="text-[10px] text-gray-500 mt-1 normal-case font-normal leading-relaxed">
+                      <span className="font-bold uppercase text-gray-400">Prescribed: </span>
+                      {v.medicines.length > 0 ? v.medicines.join(", ") : "No signed prescription"}
                     </p>
                   </div>
                 ))}
               </div>
             ) : (
-              <span className="text-gray-450 text-[10px]">No previous consultations found in EMR.</span>
+              <span className="text-gray-450 text-[10px] normal-case font-normal">No earlier completed visits on record.</span>
             )}
           </div>
 

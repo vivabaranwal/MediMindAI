@@ -10,6 +10,7 @@ import { PatientContextPanel } from "@/components/senior-doctor/PatientContextPa
 import { AssessmentPanel } from "@/components/senior-doctor/AssessmentPanel";
 import { AIIntelligencePanel } from "@/components/senior-doctor/AIIntelligencePanel";
 import { ClinicalReviewLayout } from "@/components/senior-doctor/ClinicalReviewLayout";
+import { SimilarCasesPanel } from "@/components/senior-doctor/SimilarCasesPanel";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/LoadingState";
 
@@ -28,6 +29,8 @@ export default function ClinicalReviewPage() {
     loadEncounterForPatient,
     loadBrief,
     loadSuggestions,
+    loadSimilarCases,
+    similarCases,
   } = useSeniorDoctorStore();
 
   const [isLoading, setIsLoading] = useState(true);
@@ -41,6 +44,7 @@ export default function ClinicalReviewPage() {
         setError(null);
         await loadEncounterForPatient(patientId);
         void loadSuggestions(patientId); // cached for the session once ready
+        void loadSimilarCases(patientId);
       } catch (err) {
         if (active) setError(err instanceof Error ? err.message : "Failed to load the patient record.");
       } finally {
@@ -50,7 +54,7 @@ export default function ClinicalReviewPage() {
     return () => {
       active = false;
     };
-  }, [patientId, loadEncounterForPatient, loadSuggestions]);
+  }, [patientId, loadEncounterForPatient, loadSuggestions, loadSimilarCases]);
 
   const patient = patients.find((p) => p.id === patientId);
 
@@ -94,7 +98,12 @@ export default function ClinicalReviewPage() {
 
       <ClinicalReviewLayout
         leftColumn={<PatientContextPanel patient={patient} />}
-        centerColumn={<AssessmentPanel assessment={assessments[patientId]} />}
+        centerColumn={
+          <div className="space-y-6">
+            <AssessmentPanel assessment={assessments[patientId]} />
+            <SimilarCasesPanel section={similarCases[patientId] ?? IDLE} onRetry={() => loadSimilarCases(patientId)} />
+          </div>
+        }
         rightColumn={
           <AIIntelligencePanel
             patient={patient}

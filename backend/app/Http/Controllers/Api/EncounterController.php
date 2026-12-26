@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Services\EncounterService;
 use App\Models\Doctor;
+use App\Models\Encounter;
+use App\Services\Clinical\CaseHistoryService;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -64,6 +67,29 @@ class EncounterController extends Controller
             'success' => true,
             'data' => $encounter,
         ]);
+    }
+
+    /**
+     * GET /api/encounters/{id}/previous-visits: the same patient's earlier completed visits.
+     */
+    public function previousVisits(int $id, CaseHistoryService $history): JsonResponse
+    {
+        $encounter = Encounter::findOrFail($id);
+        Gate::authorize('view', $encounter);
+
+        return response()->json(['success' => true, 'data' => $history->previousVisits($encounter)]);
+    }
+
+    /**
+     * GET /api/encounters/{id}/similar-cases: de-identified closed cases of other consenting patients
+     * that share diagnosis (or chief complaint) keywords with this one.
+     */
+    public function similarCases(int $id, CaseHistoryService $history): JsonResponse
+    {
+        $encounter = Encounter::findOrFail($id);
+        Gate::authorize('view', $encounter);
+
+        return response()->json(['success' => true, 'data' => $history->similarCases($encounter)]);
     }
 
     /**
