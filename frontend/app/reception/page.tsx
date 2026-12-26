@@ -13,27 +13,7 @@ import apiClient from "@/services/apiClient";
 import { DirectoryService } from "@/services/ai.service";
 import { toApiError } from "@/lib/errors";
 import { DoctorDto } from "@/types/ai";
-
-interface QueueEntry {
-  id: number;
-  token: number;
-  code: string;
-  name: string;
-  age: number | string;
-  gender: string;
-  doctor: string;
-  status: string;
-  triage: string;
-}
-
-interface AppointmentRecord {
-  id: number;
-  slot_token: number;
-  patient_id: number;
-  patient?: { patient_code?: string; name?: string; age?: number; gender?: string };
-  status: string;
-  triage_level?: string;
-}
+import { AppointmentRecord, QueueEntry, toQueueEntry } from "@/lib/receptionQueue";
 
 export default function ReceptionDashboard() {
   const [doctors, setDoctors] = useState<DoctorDto[]>([]);
@@ -54,24 +34,7 @@ export default function ReceptionDashboard() {
       const data = res.data;
       if (data.success && Array.isArray(data.data)) {
         // Map backend appointments to the UI format
-        const mappedQueue = data.data.map((appt: AppointmentRecord) => {
-          let uiStatus = "Waiting";
-          if (appt.status === "in_consultation") uiStatus = "In Consultation";
-          if (appt.status === "completed") uiStatus = "Completed";
-          if (appt.status === "cancelled") uiStatus = "Cancelled";
-
-          return {
-            id: appt.id,
-            token: appt.slot_token,
-            code: appt.patient?.patient_code || `PT-${appt.patient_id}`,
-            name: appt.patient?.name || "Unknown Patient",
-            age: appt.patient?.age || "--",
-            gender: appt.patient?.gender || "Other",
-            doctor: doctorLabel,
-            status: uiStatus,
-            triage: appt.triage_level || "green"
-          };
-        });
+        const mappedQueue = data.data.map((appt: AppointmentRecord) => toQueueEntry(appt, doctorLabel));
         setQueue(mappedQueue);
       }
     } catch (err) {
@@ -278,7 +241,7 @@ export default function ReceptionDashboard() {
                     {patient.code}
                   </TableCell>
                   <TableCell className="font-bold">
-                    <Link href={`/reception/patient/${patient.id}`} className="text-clinical-blue hover:text-clinical-blue-dark">
+                    <Link href={`/reception/patient/${patient.patientId}`} className="text-clinical-blue hover:text-clinical-blue-dark">
                       {patient.name}
                     </Link>
                   </TableCell>
@@ -310,7 +273,7 @@ export default function ReceptionDashboard() {
                           Send to Doctor
                         </Button>
                       )}
-                      <Link href={`/reception/patient/${patient.id}`}>
+                      <Link href={`/reception/patient/${patient.patientId}`}>
                         <Button
                           variant="secondary"
                           size="sm"
