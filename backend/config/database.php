@@ -97,6 +97,12 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Neon's pooled URL is PgBouncer in transaction mode, which can hand a statement prepared on one
+            // server connection to another ("prepared statement pdo_stmt_... does not exist"). Emulated prepares
+            // keep every query self-contained, so the pooled URL works for web requests, queue and demo reset.
+            'options' => extension_loaded('pdo_pgsql') ? [
+                PDO::ATTR_EMULATE_PREPARES => (bool) env('DB_EMULATE_PREPARES', true),
+            ] : [],
         ],
 
         'sqlsrv' => [
