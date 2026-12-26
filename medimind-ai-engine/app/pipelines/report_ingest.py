@@ -31,7 +31,9 @@ from app.schemas.documents import (
     ReportIngestResponse,
     ReportValue,
 )
-from app.validation.lab_values import normalise, page_of, parse_lab_values, range_is_printed, reconcile_flag
+from app.validation.lab_values import (
+    has_test_name, normalise, page_of, parse_lab_values, range_is_printed, reconcile_flag,
+)
 
 log = get_logger("report_ingest")
 _MAX_PROMPT_CHARS = 60_000
@@ -114,7 +116,12 @@ class ReportIngestPipeline:
         observations = list(state.get("observations", []))
 
         values: list[ReportValue] = []
+        dropped = 0
         for v in state["findings"].values:
+            if not has_test_name(v.name):  # e.g. a stray "mg/dL 7 0-100" row: no test, nothing to show
+                dropped += 1
+                continue
+            v = v.model_copy(update={"name": v.name.strip()})
             # Never keep a reference range that is not printed on the report.
             if v.reference_range and not range_is_printed(v.reference_range, full_text):
                 v = v.model_copy(update={"reference_range": None, "flag": "critical" if v.flag == "critical" else "unknown"})
@@ -127,6 +134,9 @@ class ReportIngestPipeline:
             if normalise(parsed.name) not in known:
                 known.add(normalise(parsed.name))
                 values.append(ReportValue(**parsed.model_dump(), page=page, source="report_text"))
+
+        if dropped:
+            log.info("stage_validate_dropped_unnamed", extra={"report_id": state["report_id"], "rows": dropped})
 
         abnormalities = list(state["findings"].abnormalities)
         # Anything the arithmetic marks abnormal must be surfaced even if the model omitted it.

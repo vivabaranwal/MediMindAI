@@ -91,7 +91,7 @@ class ReportAnalysisService
                 'document_type' => $result['document_type'],
                 'report_date' => $result['report_date'],
                 'patient_name_detected' => $result['patient_name_detected'],
-                'values' => $result['values'],
+                'values' => self::namedValues($result['values'] ?? []),
                 'abnormalities' => $result['abnormalities'],
                 'observations' => $result['observations'],
                 'extraction' => $result['extraction'],
@@ -101,6 +101,20 @@ class ReportAnalysisService
         ]);
 
         return $report->fresh();
+    }
+
+    /**
+     * Value rows that name a test. A row with no test name (an OCR fragment such as "mg/dL 7 0-100")
+     * tells the doctor nothing and is dropped. The engine filters these too; this is the second line.
+     */
+    public static function namedValues(array $values): array
+    {
+        return array_values(array_filter($values, function ($v) {
+            $name = is_array($v) ? trim((string) ($v['name'] ?? '')) : '';
+
+            return $name !== '' && preg_match('/\pL/u', $name) === 1
+                && preg_match('~^(?:%|(?:mg|g|ng|pg|mcg|iu|u|mmol|mol|meq|ml|l|mm)(?:/(?:dl|l|ml|ul|mm3|cumm|hpf|min|h|day))?|mmhg|fl)$~i', $name) !== 1;
+        }));
     }
 
     /** Called when the queue has exhausted its retries. */
