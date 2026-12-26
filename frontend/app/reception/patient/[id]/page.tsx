@@ -62,6 +62,13 @@ const WARNING_TEXT: Record<string, string> = {
   low_confidence_ocr: LOW_CONFIDENCE_TEXT,
 };
 
+interface OpenVisit {
+  appointmentId: number;
+  token: number | null;
+}
+
+const CLOSED_STATUSES = ["completed", "cancelled", "no_show"];
+
 const formatSize = (bytes: number | null) => (bytes === null ? "" : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 const splitList = (text: string) => text.split(/[,\n;]/).map((t) => t.trim()).filter(Boolean);
 const isBusy = (r: ReportRow) => r.status === "pending_analysis" || r.status === "analyzing";
@@ -84,6 +91,9 @@ export default function PatientProfile() {
   const [complaint, setComplaint] = useState("");
   const [queuing, setQueuing] = useState(false);
   const [queueSuccess, setQueueSuccess] = useState(false);
+  const [queueError, setQueueError] = useState<string | null>(null);
+  /** Today's open visit for this patient, if any: a second one is refused by the server. */
+  const [openVisit, setOpenVisit] = useState<OpenVisit | null>(null);
 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({ allergies: "", history: "", meds: "" });
@@ -92,6 +102,15 @@ export default function PatientProfile() {
   const loadPatient = useCallback(async () => {
     const res = await apiClient.get(`/patients/${patientId}`);
     setPatient(res.data.data);
+  }, [patientId]);
+
+  // The front desk books with the clinic's local date, so "today" is read in local time too.
+  const loadOpenVisit = useCallback(async () => {
+    const today = toLocalIsoDate(new Date());
+    const res = await apiClient.get("/appointments/history", { params: { from: today, to: today } });
+    const rows: { id: number; status: string; slot_token?: number | null; patient?: { id?: number } }[] = res.data?.data ?? [];
+    const open = rows.find((r) => r.patient?.id === Number(patientId) && !CLOSED_STATUSES.includes(r.status));
+    setOpenVisit(open ? { appointmentId: open.id, token: open.slot_token ?? null } : null);
   }, [patientId]);
 
   const loadReports = useCallback(async () => {
@@ -103,7 +122,7 @@ export default function PatientProfile() {
     let active = true;
     (async () => {
       try {
-        await Promise.all([loadPatient(), loadReports()]);
+        await Promise.all([loadPatient(), loadReports(), loadOpenVisit().catch(() => undefined)]);
       } catch (err) {
         if (active) setError(toApiError(err, "Failed to load the patient record.").message);
       } finally {
@@ -113,7 +132,7 @@ export default function PatientProfile() {
     return () => {
       active = false;
     };
-  }, [loadPatient, loadReports]);
+  }, [loadPatient, loadReports, loadOpenVisit]);
 
   // Analysis runs in the background: poll while any report is still being processed.
   const anyBusy = reports.some(isBusy);
@@ -223,11 +242,12 @@ export default function PatientProfile() {
 
   const handleQueueSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!complaint.trim()) return;
+    if (!complaint.trim() || queuing || openVisit) return;
     setQueuing(true);
-    await run(async () => {
+    setQueueError(null);
+    try {
       const now = new Date();
-      await apiClient.post("/appointments", {
+      const res = await apiClient.post("/appointments", {
         patient_id: Number(patientId),
         appointment_date: toLocalIsoDate(now),
         appointment_time: now.toTimeString().slice(0, 5),
@@ -235,11 +255,22 @@ export default function PatientProfile() {
         triage_level: "green",
         chief_complaint: complaint.trim(),
       });
+      const appt = res.data?.data;
       setComplaint("");
+      if (appt?.id) setOpenVisit({ appointmentId: appt.id, token: appt.slot_token ?? null });
       setQueueSuccess(true);
       setTimeout(() => setQueueSuccess(false), 3000);
-    }, "Failed to send the patient to the queue.");
-    setQueuing(false);
+    } catch (err) {
+      const apiErr = toApiError(err, "Failed to send the patient to the queue.");
+      setQueueError(apiErr.message);
+      if (apiErr.code === "visit_already_open") {
+        const body = (err as { response?: { data?: { data?: { appointment_id?: number; slot_token?: number } } } }).response?.data?.data;
+        if (body?.appointment_id) setOpenVisit({ appointmentId: body.appointment_id, token: body.slot_token ?? null });
+        else await loadOpenVisit().catch(() => undefined);
+      }
+    } finally {
+      setQueuing(false);
+    }
   };
 
   if (error) {
@@ -381,6 +412,19 @@ export default function PatientProfile() {
               </Alert>
             )}
 
+            {queueError && (
+              <Alert type="error" titleText="Not queued" className="mb-4">
+                {queueError}
+              </Alert>
+            )}
+
+            {openVisit ? (
+              <div className="flex items-center gap-3 p-3 border border-clinical-blue/30 bg-clinical-blue-light rounded-[4px]" role="status">
+                <span className="text-sm font-bold text-clinical-blue">
+                  Already in today&apos;s queue{openVisit.token ? ` (token #${openVisit.token})` : ""}
+                </span>
+              </div>
+            ) : (
             <form onSubmit={handleQueueSubmit} className="space-y-4">
               <div className="flex flex-col sm:flex-row gap-4 items-end">
                 <div className="flex-1 w-full flex flex-col space-y-2 text-left">
@@ -399,6 +443,7 @@ export default function PatientProfile() {
                 {queuing ? "Queuing..." : "Send to Junior Doctor"}
               </Button>
             </form>
+            )}
           </Card>
 
           <Card titleText="Patient Diagnostic Records" className="border border-gray-300">

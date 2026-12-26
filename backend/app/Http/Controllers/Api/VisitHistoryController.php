@@ -62,6 +62,7 @@ class VisitHistoryController extends Controller
             return [
                 'id' => $a->id,
                 'appointment_no' => $a->appointment_no,
+                'slot_token' => $a->slot_token,
                 'date' => $a->appointment_date?->toDateString(),
                 'time' => substr((string) $a->appointment_time, 0, 5),
                 'status' => $a->status instanceof \BackedEnum ? $a->status->value : (string) $a->status,
