@@ -47,7 +47,7 @@ class AiBriefService
             'risk_level' => $result['risk_level'],
             'risk_rationale' => $result['risk_rationale'],
             'red_flags' => $result['red_flags'],
-            'similar_cases' => [], // similar-case matching is not implemented; stored empty, never invented
+            'similar_cases' => [], // similar cases are served live by GET /api/encounters/{id}/similar-cases, never invented here
             'llm_model_used' => $meta['model'],
             'token_count' => ($meta['input_tokens'] ?? 0) + ($meta['output_tokens'] ?? 0),
             'generation_time_ms' => $meta['latency_ms'],

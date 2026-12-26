@@ -42,6 +42,12 @@ class User extends Authenticatable
         return static::where('mobile_hash', BlindIndex::mobileHash($mobile))->first();
     }
 
+    /** Clinic staff accounts only: patient portal users are not staff and never appear in staff lists or counts. */
+    public function scopeStaff($query)
+    {
+        return $query->where(fn ($q) => $q->whereNull('role')->orWhere('role', '!=', 'patient'));
+    }
+
     public function doctor(): \Illuminate\Database\Eloquent\Relations\HasOne
     {
         return $this->hasOne(Doctor::class);

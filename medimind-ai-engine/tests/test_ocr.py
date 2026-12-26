@@ -17,7 +17,7 @@ from app.documents.extract import DocumentExtractor
 from app.documents.ocr import TesseractOcr, prepare_image, text_from_data
 from app.prompts.common import neutralize
 from app.schemas.documents import LabValue, ReportFindingsLLMOutput
-from app.validation.lab_values import parse_lab_values, range_is_printed
+from app.validation.lab_values import has_test_name, parse_lab_values, range_is_printed
 from tests.conftest import HEADERS, make_scanned_pdf, make_text_pdf
 
 LAB_TEXT = "Hemoglobin 9.1 g/dL 12.0 - 16.0\nPlatelet Count 250 x10^3/uL 150 - 400"
@@ -168,6 +168,13 @@ def test_parser_reads_rows_with_their_printed_range_and_page():
     ]
 
 
+def test_rows_without_a_test_name_are_not_tests():
+    for junk in ["", "   ", "7", "mg/dL", "g/dL", "%", "10^3/uL", "U/L", "mmHg"]:
+        assert not has_test_name(junk), junk
+    for real in ["Hemoglobin", "Hb", "T3", "K", "HbA1c", "A/G Ratio", "Glucose (Fasting)"]:
+        assert has_test_name(real), real
+
+
 def test_range_must_be_printed():
     assert range_is_printed("12.0-16.0", "Hb 9.1 (12.0 – 16.0)")
     assert not range_is_printed("13.5-17.5", "Hb 9.1 (12.0 – 16.0)")
@@ -190,6 +197,18 @@ def test_invented_reference_range_is_dropped(client, llm):
     d = ingest(client, make_text_pdf("Hemoglobin 9.1 g/dL\nNo reference printed here at all." * 2)).json()
     hb = d["values"][0]
     assert hb["reference_range"] is None and hb["flag"] == "unknown" and hb["page"] == 1
+
+
+def test_value_rows_with_no_test_name_are_dropped(client, llm):
+    # Seen on the live demo: a row "mg/dL 7 0-100" with no test name in the values table.
+    llm.will_return(ReportFindingsLLMOutput, findings([
+        LabValue(name="", value="7", unit="mg/dL", reference_range="0-100", flag="normal"),
+        LabValue(name="mg/dL", value="7", unit=None, reference_range="0-100", flag="normal"),
+        LabValue(name=" Hemoglobin ", value="9.1", unit="g/dL", reference_range="12.0 - 16.0", flag="low"),
+    ]))
+    d = ingest(client, make_text_pdf("Hemoglobin 9.1 g/dL 12.0 - 16.0\nmg/dL 7 0-100\nEnd of report text here.")).json()
+    assert [v["name"] for v in d["values"]] == ["Hemoglobin"]
+    assert all(v["name"].strip() for v in d["values"])
 
 
 def test_parser_adds_values_the_model_missed_and_flags_them_with_page(client, llm):

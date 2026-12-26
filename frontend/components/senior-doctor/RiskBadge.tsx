@@ -4,10 +4,12 @@ import { RiskLevel } from "@/types/senior-doctor";
 
 interface RiskBadgeProps {
   acuity: RiskLevel;
+  /** Names the source, so two badges never read as the same field, e.g. "Triage". */
+  prefix?: string;
   className?: string;
 }
 
-export const RiskBadge: React.FC<RiskBadgeProps> = ({ acuity, className = "" }) => {
+export const RiskBadge: React.FC<RiskBadgeProps> = ({ acuity, prefix, className = "" }) => {
   let variant: BadgeVariant = "gray";
   let label = "Unknown Acuity";
 
@@ -32,7 +34,7 @@ export const RiskBadge: React.FC<RiskBadgeProps> = ({ acuity, className = "" }) 
 
   return (
     <Badge variant={variant} className={className}>
-      {label}
+      {prefix ? `${prefix}: ${label}` : label}
     </Badge>
   );
 };

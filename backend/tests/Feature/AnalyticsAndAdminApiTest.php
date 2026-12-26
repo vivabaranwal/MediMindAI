@@ -186,15 +186,18 @@ class AnalyticsAndAdminApiTest extends TestCase
         // 3 appointments today: 1 completed, 1 no_show, 1 booked
         $today = date('Y-m-d');
 
-        // Completed apt scheduled at 10:00:00, started encounter at 10:10:00 (10 mins wait)
+        // Checked in at 10:00:00, encounter started at 10:10:20 (10.3 mins wait -> 10 whole minutes).
+        // The typed appointment time is deliberately different: it is the desk's wall clock, not the check-in.
         $apt1 = Appointment::create([
             'patient_id' => $this->patient->id,
             'doctor_id' => $this->doctor1->id,
             'appointment_date' => $today,
-            'appointment_time' => '10:00:00',
+            'appointment_time' => '15:30:00',
             'slot_token' => 1,
             'status' => 'completed',
         ]);
+        $apt1->created_at = \Carbon\Carbon::parse($today . ' 10:00:00');
+        $apt1->save();
 
         Encounter::create([
             'appointment_id' => $apt1->id,
@@ -202,7 +205,7 @@ class AnalyticsAndAdminApiTest extends TestCase
             'doctor_id' => $this->doctor1->id,
             'encounter_date' => $today,
             'status' => 'completed',
-            'started_at' => \Carbon\Carbon::parse($today . ' 10:10:00'),
+            'started_at' => \Carbon\Carbon::parse($today . ' 10:10:20'),
             'completed_at' => \Carbon\Carbon::parse($today . ' 10:25:00'),
         ]);
 
@@ -233,7 +236,25 @@ class AnalyticsAndAdminApiTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.total_appointments_today', 3)
             ->assertJsonPath('data.average_waiting_time_minutes', 10)
-            ->assertJsonPath('data.no_show_rate_percentage', 33.33);
+            ->assertJsonPath('data.no_show_rate_percentage', 33.33)
+            ->assertJsonPath('data.completed_encounters_total', 1);
+    }
+
+    public function test_clinic_wait_time_is_null_when_no_visit_has_started_today(): void
+    {
+        Appointment::create([
+            'patient_id' => $this->patient->id,
+            'doctor_id' => $this->doctor1->id,
+            'appointment_date' => date('Y-m-d'),
+            'appointment_time' => '09:00:00',
+            'slot_token' => 1,
+            'status' => 'booked',
+        ]);
+
+        Sanctum::actingAs($this->clinicAdminUser);
+        $this->getJson('/api/analytics/clinic')->assertOk()
+            ->assertJsonPath('data.average_waiting_time_minutes', null)
+            ->assertJsonPath('data.completed_encounters_total', 0);
     }
 
     /**
@@ -385,6 +406,23 @@ class AnalyticsAndAdminApiTest extends TestCase
         $this->assertDatabaseMissing('users', [
             'id' => $createdUser->id,
         ]);
+    }
+
+    public function test_patient_accounts_are_left_out_of_staff_lists_and_counts(): void
+    {
+        Sanctum::actingAs($this->clinicAdminUser);
+
+        $ids = collect($this->getJson('/api/admin/users')->assertOk()->json('data'))->pluck('id');
+        $this->assertNotContains($this->patientUser->id, $ids);
+        $this->assertContains($this->clinicAdminUser->id, $ids);
+
+        $this->getJson('/api/admin/users/' . $this->patientUser->id)->assertNotFound();
+        $this->putJson('/api/admin/users/' . $this->patientUser->id, ['name' => 'Renamed'])->assertNotFound();
+
+        $overview = $this->getJson('/api/admin/overview')->assertOk()->json('data');
+        $this->assertArrayNotHasKey('patient', $overview['staff_by_role']);
+        $this->assertSame(User::where('role', '!=', 'patient')->where('status', 'active')->count(), $overview['active_users']);
+        $this->assertSame(1, $overview['patients']);
     }
 
     /**

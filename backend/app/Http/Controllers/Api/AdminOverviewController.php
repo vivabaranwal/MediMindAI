@@ -26,8 +26,9 @@ class AdminOverviewController extends Controller
         return response()->json([
             'success' => true,
             'data' => [
-                'active_users' => User::where('status', 'active')->count(),
-                'staff_by_role' => User::where('status', 'active')->selectRaw('role, count(*) as total')->groupBy('role')->pluck('total', 'role'),
+                // Staff accounts only: patients are counted under `patients`, not as users of the console.
+                'active_users' => User::staff()->where('status', 'active')->count(),
+                'staff_by_role' => User::staff()->where('status', 'active')->selectRaw('role, count(*) as total')->groupBy('role')->pluck('total', 'role'),
                 'patients' => Patient::count(),
                 'appointments_today' => Appointment::whereDate('appointment_date', today())->count(),
                 'reports_by_status' => $reportsByStatus,
@@ -49,7 +50,7 @@ class AdminOverviewController extends Controller
             'success' => true,
             'data' => collect($page->items())->map(fn (AuditLog $l) => [
                 'id' => $l->id,
-                'time' => $l->created_at?->toDateTimeString(),
+                'time' => $l->created_at?->toIso8601ZuluString(), // an instant; the console shows it in clinic time
                 'user' => $l->user?->name,
                 'role' => $l->user?->role,
                 'action' => $l->action,

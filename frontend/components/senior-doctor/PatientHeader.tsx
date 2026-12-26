@@ -30,7 +30,7 @@ export const PatientHeader: React.FC<PatientHeaderProps> = ({ patient, backHref,
             <span className="bg-clinical-blue-light text-clinical-blue text-[11px] font-bold px-2.5 py-0.5 rounded-[4px] uppercase tracking-wider">
               Token #{patient.token}
             </span>
-            <RiskBadge acuity={patient.acuity} />
+            <RiskBadge acuity={patient.acuity} prefix="Triage" />
             <span className={`text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[4px] ${
               patient.status === "Waiting" ? "bg-clinical-amber-light text-clinical-amber" :
               patient.status === "In Review" ? "bg-clinical-blue-light text-clinical-blue" :

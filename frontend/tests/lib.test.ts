@@ -81,3 +81,22 @@ describe("free-tier error messages", async () => {
     expect(toApiError(err(429, { message: "Too Many Attempts." })).message).toBe("Too many requests. Please wait a minute and try again.");
   });
 });
+
+describe("clinic time", () => {
+  it("shows server UTC timestamps in IST with the zone named", async () => {
+    const { formatClinicDateTime } = await import("@/lib/dates");
+    expect(formatClinicDateTime("2026-12-26T08:35:09Z")).toMatch(/26 Dec 2026, 14:05:09 IST$/);
+    expect(formatClinicDateTime("2026-12-26 20:00:00")).toMatch(/27 Dec 2026, 01:30:00 IST$/); // zone-less = UTC
+    expect(formatClinicDateTime(null)).toBe("—");
+  });
+});
+
+describe("prescription advice", () => {
+  it("never runs the suggested advice into the doctor's own text", async () => {
+    const { formatAdvice } = await import("@/components/senior-doctor/PrescriptionPrintSheet");
+    expect(formatAdvice("Review in 7 days for tympanic membrane healing.Test entry: keep the ear dry."))
+      .toBe("Review in 7 days for tympanic membrane healing.\nTest entry: keep the ear dry.");
+    expect(formatAdvice("Line one.\n\n\n\nLine two.  \n")).toBe("Line one.\n\nLine two.");
+    expect(formatAdvice("Take 2.5 ml. Avoid U.S. imports.")).toBe("Take 2.5 ml. Avoid U.S. imports.");
+  });
+});

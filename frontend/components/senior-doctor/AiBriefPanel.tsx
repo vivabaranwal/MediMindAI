@@ -3,12 +3,19 @@
 import React from "react";
 import { AiBriefDto } from "@/types/ai";
 import { Section } from "@/store/seniorDoctorStore";
-import { riskToAcuity } from "@/lib/risk";
-import { RiskBadge } from "./RiskBadge";
+import { Badge, BadgeVariant } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
 import { Spinner } from "@/components/ui/LoadingState";
+
+/** The AI's estimate is worded differently from triage acuity so the two are never read as one field. */
+const AI_RISK: Record<string, { label: string; variant: BadgeVariant }> = {
+  low: { label: "Low", variant: "green" },
+  medium: { label: "Moderate", variant: "amber" },
+  high: { label: "High", variant: "red" },
+  critical: { label: "Critical", variant: "maroon" },
+};
 
 interface AiBriefPanelProps {
   brief: Section<AiBriefDto>;
@@ -27,7 +34,11 @@ export const AiBriefPanel: React.FC<AiBriefPanelProps> = ({ brief, onRegenerate,
             <span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest block mb-0.5">AI CLINICAL BRIEFING</span>
             <h3 className="text-base font-bold text-gray-650 uppercase tracking-tight">Pre-Consultation Brief</h3>
           </div>
-          {brief.data && <RiskBadge acuity={riskToAcuity(brief.data.risk_level)} />}
+          {brief.data && (
+            <Badge variant={AI_RISK[brief.data.risk_level]?.variant ?? "gray"} title="The AI's own estimate from the documented case. Triage acuity is set by the clinic and shown in the header.">
+              AI risk estimate: {AI_RISK[brief.data.risk_level]?.label ?? "Unknown"}
+            </Badge>
+          )}
         </div>
 
         {busy && !brief.data && (

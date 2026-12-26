@@ -7,6 +7,7 @@ import { Spinner } from "@/components/ui/LoadingState";
 import { Table, TableHeader, TableBody, TableRow, TableHeaderCell, TableCell } from "@/components/ui/Table";
 import apiClient from "@/services/apiClient";
 import { toApiError } from "@/lib/errors";
+import { formatClinicDateTime } from "@/lib/dates";
 
 interface Overview {
   active_users: number;
@@ -144,7 +145,7 @@ export default function AdminDashboardPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHeaderCell>Time</TableHeaderCell>
+                <TableHeaderCell>Time (IST)</TableHeaderCell>
                 <TableHeaderCell>User</TableHeaderCell>
                 <TableHeaderCell>Action</TableHeaderCell>
                 <TableHeaderCell>Fields</TableHeaderCell>
@@ -154,7 +155,7 @@ export default function AdminDashboardPage() {
             <TableBody>
               {logs.map((l) => (
                 <TableRow key={l.id}>
-                  <TableCell className="whitespace-nowrap text-gray-500">{l.time}</TableCell>
+                  <TableCell className="whitespace-nowrap text-gray-500">{formatClinicDateTime(l.time)}</TableCell>
                   <TableCell>
                     <span className="font-semibold text-gray-600">{l.user ?? "—"}</span>
                     <span className="block text-[10px] text-gray-400 uppercase">{l.role?.replace("_", " ")}</span>

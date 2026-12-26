@@ -14,6 +14,18 @@ export interface PrintablePrescription {
   medications: { id: string; name: string; dosage: string; frequency: string; duration: string; instructions: string }[];
 }
 
+/**
+ * The suggested advice and the doctor's own lines arrive as one text. Keep the doctor's line breaks,
+ * and never run two sentences together ("...healing.Test entry") when one was typed straight after another.
+ */
+export const formatAdvice = (text: string): string =>
+  text
+    .replace(/\r\n?/g, "\n")
+    .replace(/([a-z0-9)][.!?])(?=[A-Z])/g, "$1\n")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
 interface PrescriptionPrintSheetProps {
   patient: PrintablePatient;
   prescription: PrintablePrescription;
@@ -125,8 +137,8 @@ export const PrescriptionPrintSheet: React.FC<PrescriptionPrintSheetProps> = ({
       {(advice || followUp) && (
         <div className="text-sm space-y-1 pb-4 break-inside-avoid">
           {advice && (
-            <p>
-              <span className="font-bold">Advice:</span> {advice}
+            <p className="whitespace-pre-line">
+              <span className="font-bold">Advice:</span> {formatAdvice(advice)}
             </p>
           )}
           {followUp && (
