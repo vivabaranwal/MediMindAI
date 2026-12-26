@@ -12,7 +12,7 @@ _WEAK_SECRETS = {"super-secret-token", "secret", "changeme", "password", "mock-k
 SECRET_FIELDS = ("INTERNAL_API_SECRET", "GEMINI_API_KEY", "OPENAI_API_KEY", "QDRANT_API_KEY")
 
 _PROVIDER_DEFAULTS = {
-    "gemini": {"llm": "gemini-2.5-flash", "embedding": "gemini-embedding-001", "dim": 768},
+    "gemini": {"llm": "gemini-3.5-flash-lite", "embedding": "gemini-embedding-001", "dim": 768},
     "openai": {"llm": "gpt-4o-mini", "embedding": "text-embedding-3-small", "dim": 1536},
 }
 
