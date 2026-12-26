@@ -49,7 +49,14 @@ class AnalyticsRepository implements AnalyticsRepositoryInterface
             ->count();
     }
 
-    public function getAverageWaitingTimeByDate(string $date): float
+    /**
+     * Average wait, in seconds, from check-in (the moment the visit was queued at the front desk)
+     * to consultation start, over the date's encounters that have started. Null when none have.
+     *
+     * The appointment's own date/time fields are the clinic's wall-clock time as typed at the desk,
+     * not a UTC instant, so they are not used here; both timestamps below are stored in UTC.
+     */
+    public function getAverageWaitingTimeByDate(string $date): ?float
     {
         $encounters = Encounter::whereDate('encounter_date', $date)
             ->whereNotNull('started_at')
@@ -57,24 +64,22 @@ class AnalyticsRepository implements AnalyticsRepositoryInterface
             ->with('appointment')
             ->get();
 
-        $totalWaitSeconds = 0;
-        $count = 0;
+        $waits = $encounters
+            ->map(function (Encounter $e) {
+                $checkIn = $e->appointment?->created_at;
 
-        foreach ($encounters as $encounter) {
-            if ($encounter->appointment) {
-                // Combine date and time
-                $scheduledTime = Carbon::parse(
-                    $encounter->appointment->appointment_date->format('Y-m-d') . ' ' . $encounter->appointment->appointment_time
-                );
-                
-                if ($encounter->started_at->greaterThan($scheduledTime)) {
-                    $totalWaitSeconds += abs($encounter->started_at->diffInSeconds($scheduledTime));
-                    $count++;
-                }
-            }
-        }
+                return $checkIn && $e->started_at->greaterThanOrEqualTo($checkIn)
+                    ? $checkIn->diffInSeconds($e->started_at, true)
+                    : null;
+            })
+            ->filter(fn ($s) => $s !== null);
 
-        return $count > 0 ? ($totalWaitSeconds / $count) : 0.0;
+        return $waits->isEmpty() ? null : (float) $waits->avg();
+    }
+
+    public function getCompletedEncountersTotal(): int
+    {
+        return Encounter::where('status', 'completed')->count();
     }
 
     public function getOutcomeSummary(): array

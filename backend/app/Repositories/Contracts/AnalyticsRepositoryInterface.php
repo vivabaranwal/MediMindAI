@@ -12,7 +12,10 @@ interface AnalyticsRepositoryInterface
 
     public function getNoShowCountByDate(string $date): int;
 
-    public function getAverageWaitingTimeByDate(string $date): float;
+    /** Seconds from check-in to consultation start, or null when no encounter has started. */
+    public function getAverageWaitingTimeByDate(string $date): ?float;
+
+    public function getCompletedEncountersTotal(): int;
 
     public function getOutcomeSummary(): array;
 }

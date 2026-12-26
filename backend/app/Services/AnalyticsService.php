@@ -35,8 +35,10 @@ class AnalyticsService
 
         return [
             'total_appointments_today' => $totalAppointments,
-            'average_waiting_time_minutes' => round($avgWaitSeconds / 60, 2),
+            // Whole minutes, or null when no visit has started today (shown as "—", never as 0).
+            'average_waiting_time_minutes' => $avgWaitSeconds === null ? null : (int) round($avgWaitSeconds / 60),
             'no_show_rate_percentage' => $noShowRate,
+            'completed_encounters_total' => $this->analyticsRepository->getCompletedEncountersTotal(),
         ];
     }
 
